@@ -811,6 +811,547 @@
         "N": "#4F46E5",
         "O": "#22C55E"
       }
+    },
+    {
+      "id": "battery_4t2s_2on2off_ex",
+      "companyOrCategory": "배터리·2차전지(예시)",
+      "name": "4조 2교대 (2근 2휴 · 8일)",
+      "cycleDays": 8,
+      "sequence": [
+        "D",
+        "D",
+        "O",
+        "O",
+        "N",
+        "N",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4,
+        "D": 6
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "08:00",
+          "end": "20:00"
+        },
+        "N": {
+          "start": "20:00",
+          "end": "08:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "auto_parts_2t2s_alt_ex",
+      "companyOrCategory": "자동차 부품(예시)",
+      "name": "2조 2교대 (주간 5일 · 야간 5일)",
+      "cycleDays": 14,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "D",
+        "D",
+        "O",
+        "O",
+        "N",
+        "N",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 7
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "16:00"
+        },
+        "N": {
+          "start": "16:00",
+          "end": "01:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "shipbuilding_3t3s_ex",
+      "companyOrCategory": "조선·중공업(예시)",
+      "name": "3조 3교대 (5근 2휴 주·오·야 · 21일)",
+      "cycleDays": 21,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "D",
+        "D",
+        "O",
+        "O",
+        "E",
+        "E",
+        "E",
+        "E",
+        "E",
+        "O",
+        "O",
+        "N",
+        "N",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 7,
+        "C": 14
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "08:00",
+          "end": "16:00"
+        },
+        "E": {
+          "start": "16:00",
+          "end": "00:00"
+        },
+        "N": {
+          "start": "00:00",
+          "end": "08:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "E": "오후",
+        "N": "심야",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "E": "#F97316",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "airport_4t2s_ex",
+      "companyOrCategory": "항공·공항(예시)",
+      "name": "4조 2교대 (주주야야비휴 · 6일)",
+      "cycleDays": 6,
+      "sequence": [
+        "D",
+        "D",
+        "N",
+        "N",
+        "B",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "N": {
+          "start": "19:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "B": "비번",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#0EA5E9",
+        "N": "#4F46E5",
+        "B": "#64748B",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "logistics_fulfillment_4d3o_ex",
+      "companyOrCategory": "물류·택배(예시)",
+      "name": "주간 고정 4근 3휴 (7일)",
+      "cycleDays": 7,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "D",
+        "O",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 3
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "08:00",
+          "end": "17:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "logistics_night_fixed_ex",
+      "companyOrCategory": "물류·택배(예시)",
+      "name": "야간 고정 5근 2휴 (7일)",
+      "cycleDays": 7,
+      "sequence": [
+        "N",
+        "N",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 5
+      },
+      "defaultTimes": {
+        "N": {
+          "start": "21:00",
+          "end": "06:00"
+        }
+      },
+      "labels": {
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "idc_noc_4t2s_ex",
+      "companyOrCategory": "IDC·관제·IT(예시)",
+      "name": "4조 2교대 (당당비휴 · 4일)",
+      "cycleDays": 4,
+      "sequence": [
+        "D",
+        "N",
+        "B",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 1,
+        "C": 2,
+        "D": 3
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "09:00",
+          "end": "21:00"
+        },
+        "N": {
+          "start": "21:00",
+          "end": "09:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "B": "비번",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#06B6D4",
+        "N": "#4F46E5",
+        "B": "#64748B",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "continental_4t3s_ex",
+      "companyOrCategory": "제조·글로벌(예시)",
+      "name": "컨티넨탈 (주2 오2 야3 휴2 · 28일)",
+      "cycleDays": 28,
+      "sequence": [
+        "D",
+        "D",
+        "E",
+        "E",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O",
+        "D",
+        "D",
+        "E",
+        "E",
+        "E",
+        "N",
+        "N",
+        "O",
+        "O",
+        "D",
+        "D",
+        "D",
+        "E",
+        "E",
+        "N",
+        "N",
+        "O",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 7,
+        "C": 14,
+        "D": 21
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "06:00",
+          "end": "14:00"
+        },
+        "E": {
+          "start": "14:00",
+          "end": "22:00"
+        },
+        "N": {
+          "start": "22:00",
+          "end": "06:00"
+        }
+      },
+      "labels": {
+        "D": "오전",
+        "E": "오후",
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "E": "#F97316",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "dupont_4t2s_28d_ex",
+      "companyOrCategory": "화학·제조(예시)",
+      "name": "듀폰 12시간 4조 2교대 (28일)",
+      "cycleDays": 28,
+      "sequence": [
+        "N",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O",
+        "O",
+        "D",
+        "D",
+        "D",
+        "O",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O",
+        "O",
+        "D",
+        "D",
+        "D",
+        "D",
+        "O",
+        "O",
+        "O",
+        "O",
+        "O",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 7,
+        "C": 14,
+        "D": 21
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "N": {
+          "start": "19:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "facility_3t1s_ex",
+      "companyOrCategory": "시설·아파트 관리(예시)",
+      "name": "3조 1교대 (당비비 · 3일)",
+      "cycleDays": 3,
+      "sequence": [
+        "S",
+        "B",
+        "B"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 1,
+        "C": 2
+      },
+      "defaultTimes": {
+        "S": {
+          "start": "08:00",
+          "end": "08:00"
+        }
+      },
+      "labels": {
+        "S": "당직",
+        "B": "비번"
+      },
+      "colorHex": {
+        "S": "#DC2626",
+        "B": "#64748B"
+      }
+    },
+    {
+      "id": "retail_cafe_3s_ex",
+      "companyOrCategory": "유통·외식·카페(예시)",
+      "name": "오픈·미들·마감 3교대 (6일)",
+      "cycleDays": 6,
+      "sequence": [
+        "D",
+        "D",
+        "E",
+        "E",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "E": {
+          "start": "14:00",
+          "end": "22:00"
+        }
+      },
+      "labels": {
+        "D": "오픈",
+        "E": "마감",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "E": "#F97316",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "callcenter_rot_ex",
+      "companyOrCategory": "고객센터·콜센터(예시)",
+      "name": "주간·오후 교대 (5근 2휴 · 14일)",
+      "cycleDays": 14,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "D",
+        "D",
+        "O",
+        "O",
+        "E",
+        "E",
+        "E",
+        "E",
+        "E",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 7
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "09:00",
+          "end": "18:00"
+        },
+        "E": {
+          "start": "13:00",
+          "end": "22:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "E": "오후",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#0EA5E9",
+        "E": "#F97316",
+        "O": "#22C55E"
+      }
     }
   ]
 }
