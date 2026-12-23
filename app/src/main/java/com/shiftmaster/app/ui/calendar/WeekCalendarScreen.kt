@@ -341,7 +341,7 @@ fun WeekCalendarScreen(
             }
         }
 
-        Box(Modifier.fillMaxSize().swipePeriod(onMove)) {
+        Box(Modifier.weight(1f).fillMaxWidth().swipePeriod(onMove)) {
             when {
                 viewMode == CalendarViewMode.YEAR -> YearGrid(
                     year = currentMonth.year,
@@ -394,24 +394,25 @@ fun WeekCalendarScreen(
                 }
             }
         }
-    }
 
-    if (viewMode != CalendarViewMode.YEAR) {
-        // 보이지 않는 48dp 터치 여백이 알약을 띄우지 않게 배치 크기를 보이는 크기(36dp)에 맞춘다.
-        // 터치 영역은 Compose가 그대로 48dp 이상으로 처리한다.
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-            Surface(
-                onClick = { viewModel.openEditor(PersonalEvent(epochDay = selected.toEpochDay(), title = "")) },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
-                shadowElevation = 4.dp,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.event_add_on, selected.monthValue, selected.dayOfMonth),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
+        // 달력을 가리지 않도록 알약은 달력 아래 전용 행에 둔다.
+        if (viewMode != CalendarViewMode.YEAR) {
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                // 보이지 않는 48dp 터치 여백 없이 보이는 크기(36dp)로 배치한다. 터치 영역은 Compose가 넓혀 준다.
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                    Surface(
+                        onClick = { viewModel.openEditor(PersonalEvent(epochDay = selected.toEpochDay(), title = "")) },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
+                        shadowElevation = 4.dp,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.event_add_on, selected.monthValue, selected.dayOfMonth),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -610,7 +611,7 @@ private fun CompactWeekList(
     val today = remember { LocalDate.now() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(weekDates, key = { it.toEpochDay() }) { date ->
@@ -711,7 +712,7 @@ private fun YearGrid(
                 }
             }
         }
-        Spacer(Modifier.height(88.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 
