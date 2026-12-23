@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="sm_window_background">#FF0F1115</color>
+    <color name="sm_window_background">#FF000000</color>
 </resources>

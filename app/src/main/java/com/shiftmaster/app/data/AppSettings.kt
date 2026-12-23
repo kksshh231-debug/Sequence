@@ -52,6 +52,38 @@ class AppSettings(context: Context) {
             editor.apply()
         }
 
+    /** 월간 칸을 근무 색으로 꽉 채우는 예전 방식. */
+    var monthColorBlocks: Boolean
+        get() = prefs.getBoolean("month_blocks", false)
+        set(value) {
+            prefs.edit().putBoolean("month_blocks", value).apply()
+        }
+
+    var weekStartsMonday: Boolean
+        get() = prefs.getBoolean("week_monday", false)
+        set(value) {
+            prefs.edit().putBoolean("week_monday", value).apply()
+        }
+
+    var showLunar: Boolean
+        get() = prefs.getBoolean("lunar", true)
+        set(value) {
+            prefs.edit().putBoolean("lunar", value).apply()
+        }
+
+    /** 음력을 초하루와 보름에만 적는다. */
+    var lunarSparse: Boolean
+        get() = prefs.getBoolean("lunar_sparse", false)
+        set(value) {
+            prefs.edit().putBoolean("lunar_sparse", value).apply()
+        }
+
+    var reminderEventIds: Set<Long>
+        get() = prefs.getStringSet("reminder_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+        set(value) {
+            prefs.edit().putStringSet("reminder_ids", value.map { it.toString() }.toSet()).apply()
+        }
+
     var systemCalendarEnabled: Boolean
         get() = prefs.getBoolean("syscal_enabled", false)
         set(value) {

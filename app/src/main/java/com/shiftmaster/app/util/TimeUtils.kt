@@ -6,6 +6,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /** Utilidades de fecha/hora compartidas por toda la aplicación. */
@@ -20,8 +21,9 @@ object TimeUtils {
     private fun format(date: LocalDate, ko: String, en: String): String =
         DateTimeFormatter.ofPattern(if (korean) ko else en, locale).format(date)
 
-    /** Lunes de la semana a la que pertenece [date]. */
-    fun startOfWeek(date: LocalDate): LocalDate = date.with(DayOfWeek.MONDAY)
+    /** [date]가 속한 주의 첫날. [firstDay]는 일요일 또는 월요일. */
+    fun startOfWeek(date: LocalDate, firstDay: DayOfWeek = DayOfWeek.MONDAY): LocalDate =
+        date.with(TemporalAdjusters.previousOrSame(firstDay))
 
     /** Los siete días de la semana que comienza en [weekStart]. */
     fun weekDates(weekStart: LocalDate): List<LocalDate> = (0L..6L).map { weekStart.plusDays(it) }
@@ -33,11 +35,11 @@ object TimeUtils {
      * Días que forman la cuadrícula mensual de [anchor]: desde el lunes de la semana del día 1
      * hasta el domingo de la semana del último día del mes (semanas completas de lunes a domingo).
      */
-    fun monthGrid(anchor: LocalDate): List<LocalDate> {
+    fun monthGrid(anchor: LocalDate, firstDay: DayOfWeek = DayOfWeek.MONDAY): List<LocalDate> {
         val first = startOfMonth(anchor)
         val lastDay = first.withDayOfMonth(first.lengthOfMonth())
-        val gridStart = startOfWeek(first)
-        val gridEnd = startOfWeek(lastDay).plusDays(6)
+        val gridStart = startOfWeek(first, firstDay)
+        val gridEnd = startOfWeek(lastDay, firstDay).plusDays(6)
         val days = ArrayList<LocalDate>(42)
         var current = gridStart
         while (!current.isAfter(gridEnd)) {

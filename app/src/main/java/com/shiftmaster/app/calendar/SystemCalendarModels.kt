@@ -110,8 +110,8 @@ fun searchEvents(
     if (needle.isEmpty()) return emptyList()
     fun matches(vararg texts: String?) = texts.any { it?.contains(needle, ignoreCase = true) == true }
 
-    val hits = personal.filter { matches(it.title, it.memo) }
-        .map { SearchHit(LocalDate.ofEpochDay(it.epochDay), it.title, it.memo, null, external = false) } +
+    val hits = personal.filter { matches(it.title, it.memo, it.location) }
+        .map { SearchHit(nextStart(it, today), it.title, it.location ?: it.memo, null, external = false) } +
         external.filter { matches(it.title, it.description, it.location) }
             .map { SearchHit(it.dates(zone).start, it.title, it.location ?: it.calendarName, it.color, external = true) }
     val (upcoming, past) = hits.partition { !it.date.isBefore(today) }

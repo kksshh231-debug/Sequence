@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.text.HtmlCompat
 import com.shiftmaster.app.R
 import com.shiftmaster.app.alarm.AlarmPlanner
+import com.shiftmaster.app.calendar.RepeatRule
 import com.shiftmaster.app.calendar.SystemEvent
 import com.shiftmaster.app.data.PersonalEvent
 import com.shiftmaster.app.data.ShiftAssignment
@@ -177,7 +178,7 @@ fun AssignmentSheet(
     }
 
     editingEvent?.let { event ->
-        EventDialog(
+        EventEditor(
             event = event,
             onDismiss = { editingEvent = null },
             onSave = {
@@ -502,7 +503,12 @@ private fun EventRow(event: PersonalEvent, onClick: () -> Unit) {
                     TimeUtils.formatMinuteOfDay(start) +
                         event.endMinuteOfDay?.let { "–" + TimeUtils.formatMinuteOfDay(it) }.orEmpty()
                 }
-                listOfNotNull(time, event.memo).forEach {
+                val period = event.endEpochDay?.let {
+                    TimeUtils.formatDayMonth(LocalDate.ofEpochDay(event.epochDay)) + " – " +
+                        TimeUtils.formatDayMonth(LocalDate.ofEpochDay(it))
+                }
+                val repeat = RepeatRule.of(event.repeatRule)?.let { repeatLabel(it) }
+                listOfNotNull(period, time, repeat, event.location, event.memo).forEach {
                     Text(
                         it,
                         style = MaterialTheme.typography.bodySmall,
@@ -514,100 +520,13 @@ private fun EventRow(event: PersonalEvent, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun EventDialog(
-    event: PersonalEvent,
-    onDismiss: () -> Unit,
-    onSave: (PersonalEvent) -> Unit,
-    onDelete: () -> Unit,
-) {
-    var title by remember { mutableStateOf(event.title) }
-    var memo by remember { mutableStateOf(event.memo.orEmpty()) }
-    var timed by remember { mutableStateOf(event.startMinuteOfDay != null) }
-    var start by remember { mutableStateOf(event.startMinuteOfDay ?: 9 * 60) }
-    var end by remember { mutableStateOf(event.endMinuteOfDay ?: 10 * 60) }
-    var picking by remember { mutableStateOf<Int?>(null) }
-    var colorHex by remember { mutableStateOf(event.colorHex ?: EVENT_COLORS.first()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (event.id == 0L) R.string.event_new else R.string.event_edit)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.event_title)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(stringResource(R.string.event_use_time))
-                    Switch(checked = timed, onCheckedChange = { timed = it })
-                }
-                if (timed) {
-                    TimeRow(stringResource(R.string.editor_start), TimeUtils.formatMinuteOfDay(start)) { picking = 0 }
-                    TimeRow(stringResource(R.string.editor_end), TimeUtils.formatMinuteOfDay(end)) { picking = 1 }
-                }
-                OutlinedTextField(
-                    value = memo,
-                    onValueChange = { memo = it },
-                    label = { Text(stringResource(R.string.event_memo)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                EventColorPicker(selected = colorHex, onSelect = { colorHex = it })
-                if (event.id != 0L) {
-                    TextButton(onClick = onDelete) {
-                        Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = title.isNotBlank(),
-                onClick = {
-                    onSave(
-                        event.copy(
-                            title = title,
-                            memo = memo,
-                            colorHex = colorHex,
-                            startMinuteOfDay = start.takeIf { timed },
-                            endMinuteOfDay = end.takeIf { timed },
-                        ),
-                    )
-                },
-            ) { Text(stringResource(R.string.action_ok)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
-
-    picking?.let { target ->
-        TimePickerDialog(
-            title = stringResource(if (target == 0) R.string.editor_start else R.string.editor_end),
-            initialMinuteOfDay = if (target == 0) start else end,
-            onDismiss = { picking = null },
-            onConfirm = {
-                if (target == 0) start = it else end = it
-                picking = null
-            },
-        )
-    }
-}
-
 /** 개인 일정에 고를 수 있는 색. 첫 값이 기본색이다. */
-private val EVENT_COLORS = listOf(
+internal val EVENT_COLORS = listOf(
     "#0EA5E9", "#EF4444", "#F97316", "#F59E0B", "#22C55E", "#8B5CF6", "#EC4899", "#64748B",
 )
 
 @Composable
-private fun EventColorPicker(selected: String, onSelect: (String) -> Unit) {
+internal fun EventColorPicker(selected: String, onSelect: (String) -> Unit) {
     val label = stringResource(R.string.event_color)
     Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
     Row(

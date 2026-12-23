@@ -7,6 +7,7 @@ import com.shiftmaster.app.alarm.AlarmCoordinator
 import com.shiftmaster.app.alarm.AlarmNotifications
 import com.shiftmaster.app.alarm.AlarmRescheduleWorker
 import com.shiftmaster.app.alarm.AlarmScheduler
+import com.shiftmaster.app.alarm.EventReminderScheduler
 import com.shiftmaster.app.calendar.SystemCalendarRepository
 import com.shiftmaster.app.data.AppSettings
 import com.shiftmaster.app.data.ShiftDatabase
@@ -54,6 +55,8 @@ class ShiftMasterApplication : Application() {
     val alarmCoordinator: AlarmCoordinator by lazy {
         AlarmCoordinator(this, repository, alarmScheduler, settings, holidays)
     }
+
+    val eventReminders: EventReminderScheduler by lazy { EventReminderScheduler(this, repository, settings) }
 
     override fun onCreate() {
         super.onCreate()

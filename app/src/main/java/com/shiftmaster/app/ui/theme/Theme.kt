@@ -23,6 +23,8 @@ private val LightColors = lightColorScheme(
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
     background = Color(0xFFF7F8FC),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFF1F2F8),
     onBackground = Color(0xFF1B1B23),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF1B1B23),
@@ -47,14 +49,20 @@ private val DarkColors = darkColorScheme(
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF0F1115),
+    // AMOLED: 바탕은 순수 블랙, 카드·시트는 #1C1C1E, 구분선은 #262629.
+    background = Color(0xFF000000),
     onBackground = Color(0xFFE4E2EC),
-    surface = Color(0xFF16181E),
+    surface = Color(0xFF000000),
     onSurface = Color(0xFFE4E2EC),
-    surfaceVariant = Color(0xFF2A2C34),
+    surfaceVariant = Color(0xFF1C1C1E),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF1C1C1E),
+    surfaceContainer = Color(0xFF1C1C1E),
+    surfaceContainerHigh = Color(0xFF1C1C1E),
+    surfaceContainerHighest = Color(0xFF2C2C2E),
     onSurfaceVariant = Color(0xFFC6C6D0),
     outline = Color(0xFF90909A),
-    outlineVariant = Color(0xFF45464F),
+    outlineVariant = Color(0xFF262629),
 )
 
 /**

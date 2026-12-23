@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ShiftType::class, ShiftAssignment::class, WeeklyPattern::class, PersonalEvent::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class ShiftDatabase : RoomDatabase() {
@@ -44,6 +44,16 @@ abstract class ShiftDatabase : RoomDatabase() {
             }
         }
 
+        /** 개인 일정에 칸만 더한다(모두 NULL 허용). 기존 행은 그대로다. */
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE personal_events ADD COLUMN endEpochDay INTEGER")
+                db.execSQL("ALTER TABLE personal_events ADD COLUMN location TEXT")
+                db.execSQL("ALTER TABLE personal_events ADD COLUMN reminderMinutes INTEGER")
+                db.execSQL("ALTER TABLE personal_events ADD COLUMN repeatRule TEXT")
+            }
+        }
+
         @Volatile
         private var instance: ShiftDatabase? = null
 
@@ -55,7 +65,7 @@ abstract class ShiftDatabase : RoomDatabase() {
                     DB_NAME,
                 )
                     // 파괴적 마이그레이션은 쓰지 않는다. 경로가 빠지면 데이터를 지우는 대신 실패한다.
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

@@ -26,6 +26,7 @@ class AlarmRescheduleWorker(
     override suspend fun doWork(): Result {
         val application = applicationContext as? ShiftMasterApplication ?: return Result.failure()
         return runCatching {
+            application.eventReminders.rescheduleAll()
             val count = application.alarmCoordinator.rescheduleAll()
             Result.success(workDataOf(KEY_SCHEDULED_COUNT to count))
         }.getOrElse { Result.retry() }

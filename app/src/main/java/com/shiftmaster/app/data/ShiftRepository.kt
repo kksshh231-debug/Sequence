@@ -46,6 +46,12 @@ class ShiftRepository(
     suspend fun personalEvents(from: LocalDate, to: LocalDate): List<PersonalEvent> =
         events.getBetween(from.toEpochDay(), to.toEpochDay())
 
+    suspend fun allPersonalEvents(): List<PersonalEvent> = events.getAll()
+
+    suspend fun eventsWithReminder(): List<PersonalEvent> = events.getWithReminder()
+
+    suspend fun personalEvent(id: Long): PersonalEvent? = events.getById(id)
+
     suspend fun addPersonalEvent(event: PersonalEvent): Long = events.insert(cleaned(event))
 
     suspend fun updatePersonalEvent(event: PersonalEvent) = events.update(cleaned(event))
@@ -54,7 +60,12 @@ class ShiftRepository(
 
     private fun cleaned(event: PersonalEvent): PersonalEvent {
         require(event.title.isNotBlank()) { "title is blank" }
-        return event.copy(title = event.title.trim(), memo = event.memo?.trim()?.ifEmpty { null })
+        return event.copy(
+            title = event.title.trim(),
+            memo = event.memo?.trim()?.ifEmpty { null },
+            location = event.location?.trim()?.ifEmpty { null },
+            endEpochDay = event.endEpochDay?.takeIf { it > event.epochDay },
+        )
     }
 
     // ---------------------------------------------------------------- Turnos

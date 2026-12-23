@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -66,6 +67,16 @@ data class CalendarLink(
     val revision: Int = 0,
 )
 
+/** 달력 표시 설정. */
+data class CalendarPrefs(
+    val colorBlocks: Boolean,
+    val weekStartsMonday: Boolean,
+    val showLunar: Boolean,
+    val lunarSparse: Boolean,
+) {
+    val firstDay: DayOfWeek get() = if (weekStartsMonday) DayOfWeek.MONDAY else DayOfWeek.SUNDAY
+}
+
 /** 프리셋 동기화·가져오기의 진행 상태와 결과 문구. */
 data class PresetStatus(val busy: Boolean = false, val message: String? = null, val isError: Boolean = false)
 
@@ -83,7 +94,25 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     private val repository = app.repository
     private val coordinator = app.alarmCoordinator
 
-    private val _weekStart = MutableStateFlow(TimeUtils.startOfWeek(LocalDate.now()))
+    private val _prefs = MutableStateFlow(
+        app.settings.run { CalendarPrefs(monthColorBlocks, weekStartsMonday, showLunar, lunarSparse) },
+    )
+    val calendarPrefs: StateFlow<CalendarPrefs> = _prefs.asStateFlow()
+
+    fun setCalendarPrefs(prefs: CalendarPrefs) {
+        app.settings.monthColorBlocks = prefs.colorBlocks
+        app.settings.weekStartsMonday = prefs.weekStartsMonday
+        app.settings.showLunar = prefs.showLunar
+        app.settings.lunarSparse = prefs.lunarSparse
+        val weekChanged = prefs.weekStartsMonday != _prefs.value.weekStartsMonday
+        _prefs.value = prefs
+        // 보고 있던 주의 가운데 날이 든 주로 다시 맞춘다.
+        if (weekChanged) _weekStart.value = weekStartOf(_weekStart.value.plusDays(3))
+    }
+
+    private fun weekStartOf(date: LocalDate) = TimeUtils.startOfWeek(date, _prefs.value.firstDay)
+
+    private val _weekStart = MutableStateFlow(weekStartOf(LocalDate.now()))
     val weekStart: StateFlow<LocalDate> = _weekStart.asStateFlow()
 
     private val _month = MutableStateFlow(YearMonth.from(LocalDate.now()))
@@ -106,11 +135,11 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
 
     /** Asignaciones del periodo visible (semana o mes), con un día de margen a cada lado. */
     val visibleAssignments: StateFlow<List<ShiftAssignment>> =
-        combine(_weekStart, _month, _viewMode, revision) { start, month, mode, _ ->
+        combine(_weekStart, _month, _viewMode, revision, _prefs) { start, month, mode, _, prefs ->
             when (mode) {
                 CalendarViewMode.WEEK -> start.minusDays(1) to start.plusDays(7)
                 CalendarViewMode.MONTH -> {
-                    val grid = TimeUtils.monthGrid(month.atDay(1))
+                    val grid = TimeUtils.monthGrid(month.atDay(1), prefs.firstDay)
                     grid.first().minusDays(1) to grid.last().plusDays(1)
                 }
                 CalendarViewMode.YEAR -> LocalDate.of(month.year, 1, 1) to LocalDate.of(month.year, 12, 31)
@@ -121,9 +150,9 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
 
     /** 주·월 화면에 보이는 개인 일정. */
     val visibleEvents: StateFlow<List<PersonalEvent>> =
-        combine(_weekStart, _month, _viewMode) { start, month, mode ->
+        combine(_weekStart, _month, _viewMode, _prefs) { start, month, mode, prefs ->
             if (mode == CalendarViewMode.MONTH) {
-                val grid = TimeUtils.monthGrid(month.atDay(1))
+                val grid = TimeUtils.monthGrid(month.atDay(1), prefs.firstDay)
                 grid.first() to grid.last()
             } else {
                 start to start.plusDays(6)
@@ -139,9 +168,9 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
 
     /** 주·월 화면에 보이는 외부 일정(날짜별). */
     val systemEvents: StateFlow<Map<Long, List<SystemEvent>>> =
-        combine(_weekStart, _month, _viewMode, _calendarLink) { start, month, mode, link ->
+        combine(_weekStart, _month, _viewMode, _calendarLink, _prefs) { start, month, mode, link, prefs ->
             val range = if (mode == CalendarViewMode.MONTH) {
-                val grid = TimeUtils.monthGrid(month.atDay(1))
+                val grid = TimeUtils.monthGrid(month.atDay(1), prefs.firstDay)
                 grid.first() to grid.last()
             } else {
                 start to start.plusDays(6)
@@ -247,14 +276,14 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         _searchQuery.value = ""
         viewModelScope.launch {
             val today = LocalDate.now()
-            val personal = repository.personalEvents(today.minusYears(10), today.plusYears(10))
+            val personal = repository.allPersonalEvents()
             val external = readSystemEvents(today.minusYears(1), today.plusYears(2), _calendarLink.value)
             _searchCorpus.value = personal to external
         }
     }
 
     fun goToDate(date: LocalDate) {
-        _weekStart.value = TimeUtils.startOfWeek(date)
+        _weekStart.value = weekStartOf(date)
         _month.value = YearMonth.from(date)
         if (_viewMode.value == CalendarViewMode.YEAR) _viewMode.value = CalendarViewMode.MONTH
     }
@@ -262,11 +291,15 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     fun savePersonalEvent(event: PersonalEvent) {
         viewModelScope.launch {
             if (event.id == 0L) repository.addPersonalEvent(event) else repository.updatePersonalEvent(event)
+            app.eventReminders.rescheduleAll()
         }
     }
 
     fun deletePersonalEvent(id: Long) {
-        viewModelScope.launch { repository.deletePersonalEvent(id) }
+        viewModelScope.launch {
+            repository.deletePersonalEvent(id)
+            app.eventReminders.rescheduleAll()
+        }
     }
 
     private val futureAssignments: StateFlow<List<ShiftAssignment>> =
@@ -319,7 +352,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     fun moveMonth(months: Long) {
         val newMonth = _month.value.plusMonths(months)
         _month.value = newMonth
-        _weekStart.value = TimeUtils.startOfWeek(newMonth.atDay(1))
+        _weekStart.value = weekStartOf(newMonth.atDay(1))
     }
 
     fun moveYear(years: Long) = moveMonth(years * 12)
@@ -327,13 +360,13 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     /** 연간 보기에서 고른 달을 월간 보기로 연다. */
     fun openMonth(month: YearMonth) {
         _month.value = month
-        _weekStart.value = TimeUtils.startOfWeek(month.atDay(1))
+        _weekStart.value = weekStartOf(month.atDay(1))
         _viewMode.value = CalendarViewMode.MONTH
     }
 
     fun goToToday() {
         val today = LocalDate.now()
-        _weekStart.value = TimeUtils.startOfWeek(today)
+        _weekStart.value = weekStartOf(today)
         _month.value = YearMonth.from(today)
     }
 
@@ -591,6 +624,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     fun clearAllData() {
         viewModelScope.launch {
             repository.clearAllData()
+            app.eventReminders.rescheduleAll()
             app.settings.appliedPreset = null
             coordinator.rescheduleAll()
             revision.value++

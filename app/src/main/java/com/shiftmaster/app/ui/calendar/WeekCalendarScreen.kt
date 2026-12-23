@@ -57,10 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,6 +67,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shiftmaster.app.R
+import androidx.compose.ui.graphics.toArgb
+import com.shiftmaster.app.calendar.holidayItems
+import com.shiftmaster.app.calendar.expandEvents
+import com.shiftmaster.app.calendar.ItemKind
+import com.shiftmaster.app.calendar.CalendarItem
 import com.shiftmaster.app.alarm.AlarmPlanner
 import com.shiftmaster.app.data.PersonalEvent
 import com.shiftmaster.app.data.ShiftAssignment
@@ -108,6 +110,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     val systemEvents by viewModel.systemEvents.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchHits by viewModel.searchHits.collectAsStateWithLifecycle()
+    val prefs by viewModel.calendarPrefs.collectAsStateWithLifecycle()
     var showSearch by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         viewModel.refreshCalendars()
@@ -124,22 +127,8 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     val shiftsById = remember(shiftTypes) { shiftTypes.associateBy { it.id } }
     val assignmentsByDay = remember(assignments) { assignments.groupBy { it.epochDay } }
     val weekDates = remember(weekStart) { TimeUtils.weekDates(weekStart) }
-    val monthDates = remember(currentMonth) { TimeUtils.monthGrid(currentMonth.atDay(1)) }
-    // 개인 일정과 외부 일정을 한 목록으로 합쳐 그린다(개인 일정이 먼저).
-    val entriesByDay = remember(events, systemEvents) {
-        val zone = ZoneId.systemDefault()
-        val merged = HashMap<Long, List<DayEntry>>()
-        events.groupBy { it.epochDay }.forEach { (day, list) ->
-            merged[day] = list.map { DayEntry(it.title, eventColor(it), it.startMinuteOfDay, it.endMinuteOfDay) }
-        }
-        systemEvents.forEach { (day, list) ->
-            val date = LocalDate.ofEpochDay(day)
-            merged[day] = merged[day].orEmpty() + list.map { event ->
-                val (start, end) = event.minutesOn(date, zone)
-                DayEntry(event.title, Color(event.color), start, end)
-            }
-        }
-        merged
+    val monthDates = remember(currentMonth, prefs.firstDay) {
+        TimeUtils.monthGrid(currentMonth.atDay(1), prefs.firstDay)
     }
     val visibleDates = when (viewMode) {
         CalendarViewMode.MONTH -> monthDates
@@ -149,6 +138,51 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
         }
         CalendarViewMode.WEEK -> weekDates
     }
+
+    // 화면에 보이는 기간의 일정. 반복은 펼치고, 날짜별로 나뉜 외부 일정은 한 건으로 합친다.
+    val gridDates = if (viewMode == CalendarViewMode.MONTH) monthDates else weekDates
+    val items = remember(events, systemEvents, gridDates) {
+        val zone = ZoneId.systemDefault()
+        val personal = expandEvents(events, gridDates.first(), gridDates.last()).map {
+            CalendarItem(
+                it.event.title, eventColor(it.event).toArgb(), it.start, it.end, ItemKind.PERSONAL,
+                it.event.startMinuteOfDay, it.event.endMinuteOfDay,
+            )
+        }
+        val external = systemEvents.values.flatten().distinctBy { it.eventId to it.startMillis }.map {
+            val range = it.dates(zone)
+            CalendarItem(
+                it.title, it.color, range.start, range.endInclusive, ItemKind.EXTERNAL,
+                it.minutesOn(range.start, zone).first, it.minutesOn(range.endInclusive, zone).second,
+            )
+        }
+        personal + external
+    }
+    val monthItems = remember(items, gridDates) {
+        items + holidayItems(gridDates, HolidayRed.toArgb(), viewModel::holidayName)
+    }
+    val entriesByDay = remember(items, gridDates) {
+        gridDates.associate { date ->
+            date.toEpochDay() to items.filter { date >= it.start && date <= it.end }.map {
+                DayEntry(
+                    it.title, Color(it.color),
+                    it.startMinute.takeIf { _ -> date == it.start }, it.endMinute.takeIf { _ -> date == it.end },
+                )
+            }
+        }.filterValues { it.isNotEmpty() }
+    }
+    // 고른 날짜가 화면 밖이면 오늘, 그것도 없으면 첫날을 쓴다.
+    var pickedDay by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
+    val selected = LocalDate.ofEpochDay(pickedDay).let { picked ->
+        val today = LocalDate.now()
+        when {
+            picked in gridDates -> picked
+            today in gridDates -> today
+            viewMode == CalendarViewMode.MONTH -> currentMonth.atDay(1)
+            else -> weekStart
+        }
+    }
+    var newEventDate by remember { mutableStateOf<LocalDate?>(null) }
 
     val periodMinutes = remember(visibleDates, assignments, shiftsById, viewMode, currentMonth) {
         visibleDates.sumOf { date ->
@@ -172,12 +206,15 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
         val shiftId = paintShiftId
         if (paintMode && shiftId != null) {
             viewModel.paintShift(date, shiftId)
-        } else {
+        } else if (viewMode != CalendarViewMode.MONTH || date == selected) {
             sheetDate = date
         }
+        // 월간에서는 처음 누르면 선택, 다시 누르면 그날의 화면을 연다.
+        pickedDay = date.toEpochDay()
     }
 
-    Column(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
                 Text(
@@ -294,18 +331,20 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 assignmentsByDay = assignmentsByDay,
                 shiftsById = shiftsById,
                 holidayName = viewModel::holidayName,
+                firstDay = prefs.firstDay,
                 onMonthClick = viewModel::openMonth,
             )
             // 월 보기는 근무가 없어도 날짜를 눌러 개인 일정을 넣을 수 있어야 한다.
             viewMode == CalendarViewMode.MONTH -> MonthGrid(
                 dates = monthDates,
                 month = currentMonth,
+                prefs = prefs,
+                selected = selected,
                 assignmentsByDay = assignmentsByDay,
-                entriesByDay = entriesByDay,
+                items = monthItems,
                 shiftsById = shiftsById,
                 paintShiftId = if (painting) paintShiftId else null,
                 onDayClick = onDayClick,
-                holidayName = viewModel::holidayName,
             )
             shiftTypes.isEmpty() && entriesByDay.isEmpty() -> EmptyState(onChoosePreset = { showPresets = true })
             else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -337,6 +376,35 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 }
             }
         }
+    }
+
+    if (viewMode != CalendarViewMode.YEAR) {
+        Surface(
+            onClick = { newEventDate = selected },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
+            shadowElevation = 4.dp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.event_add_on, selected.monthValue, selected.dayOfMonth),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+            )
+        }
+    }
+    }
+
+    newEventDate?.let { date ->
+        EventEditor(
+            event = PersonalEvent(epochDay = date.toEpochDay(), title = ""),
+            onDismiss = { newEventDate = null },
+            onSave = {
+                viewModel.savePersonalEvent(it)
+                newEventDate = null
+            },
+            onDelete = { newEventDate = null },
+        )
     }
 
     if (showPresets) {
@@ -379,7 +447,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             shiftTypes = shiftTypes,
             assigned = assignmentsByDay[date.toEpochDay()].orEmpty(),
             shiftsById = shiftsById,
-            events = events.filter { it.epochDay == date.toEpochDay() },
+            events = expandEvents(events, date, date).map { it.event },
             externalEvents = systemEvents[date.toEpochDay()].orEmpty(),
             onSaveEvent = viewModel::savePersonalEvent,
             onDeleteEvent = viewModel::deletePersonalEvent,
@@ -659,206 +727,8 @@ private fun CompactWeekList(
     }
 }
 
-/**
- * Cuadrícula del mes: siete columnas (lunes a domingo) y una fila por semana. Cada celda resume
- * con barras de color los turnos del día.
- */
-@Composable
-private fun MonthGrid(
-    dates: List<LocalDate>,
-    month: YearMonth,
-    assignmentsByDay: Map<Long, List<ShiftAssignment>>,
-    entriesByDay: Map<Long, List<DayEntry>>,
-    shiftsById: Map<Long, ShiftType>,
-    paintShiftId: Long?,
-    onDayClick: (LocalDate) -> Unit,
-    holidayName: (LocalDate) -> String?,
-) {
-    val today = remember { LocalDate.now() }
-    val weeks = remember(dates) { dates.chunked(7) }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp)
-            .verticalScroll(rememberScrollState()),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-        ) {
-            (1..7).forEach { dayOfWeek ->
-                Text(
-                    text = TimeUtils.dayLetter(dayOfWeek),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        weeks.forEach { week ->
-            // 일정·공휴일이 많은 주만 키워서 글자가 잘리지 않게 한다. sp 기준이라 큰 글꼴도 따라간다.
-            val lines = week.maxOf { date ->
-                val count = entriesByDay[date.toEpochDay()].orEmpty().size
-                minOf(count, MAX_CELL_EVENTS + 1) + if (holidayName(date) != null) 1 else 0
-            }
-            val height = with(LocalDensity.current) { (36 + lines * 14).sp.toDp() }.coerceAtLeast(72.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                week.forEach { date ->
-                    MonthCell(
-                        date = date,
-                        holiday = holidayName(date),
-                        inMonth = YearMonth.from(date) == month,
-                        isToday = date == today,
-                        assignments = assignmentsByDay[date.toEpochDay()].orEmpty(),
-                        shiftsById = shiftsById,
-                        paintTarget = paintShiftId != null &&
-                            assignmentsByDay[date.toEpochDay()].orEmpty()
-                                .any { it.shiftTypeId == paintShiftId },
-                        events = entriesByDay[date.toEpochDay()].orEmpty(),
-                        onClick = { onDayClick(date) },
-                        modifier = Modifier.weight(1f).height(height),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(88.dp))
-    }
-}
-
-@Composable
-private fun MonthCell(
-    date: LocalDate,
-    holiday: String?,
-    inMonth: Boolean,
-    isToday: Boolean,
-    assignments: List<ShiftAssignment>,
-    shiftsById: Map<Long, ShiftType>,
-    paintTarget: Boolean,
-    events: List<DayEntry>,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(8.dp)
-    val bandColors = assignments.map { assignment ->
-        shiftsById[assignment.shiftTypeId]?.colorArgb?.let { Color(it) } ?: Color(0xFF64748B)
-    }
-    val red = holiday != null || date.dayOfWeek == DayOfWeek.SUNDAY
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = when {
-            assignments.isNotEmpty() -> Color.Transparent
-            isToday -> MaterialTheme.colorScheme.primaryContainer
-            inMonth -> MaterialTheme.colorScheme.surface
-            else -> MaterialTheme.colorScheme.surfaceVariant
-        },
-        modifier = modifier.then(
-            if (paintTarget || isToday) {
-                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
-            } else {
-                Modifier
-            },
-        ),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            // 근무가 있는 날은 칸 전체를 근무 색으로 나눠 칠한다.
-            Row(Modifier.fillMaxSize()) {
-                bandColors.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(it)) }
-            }
-            // 날짜 → 근무 이름 → 공휴일·개인 일정 순으로 쌓아 서로 겹치지 않게 한다.
-            Column(Modifier.fillMaxSize().padding(2.dp)) {
-                Text(
-                    text = date.dayOfMonth.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    lineHeight = 14.sp,
-                    fontWeight = if (isToday || assignments.isNotEmpty()) FontWeight.Bold else FontWeight.Normal,
-                    color = when {
-                        red -> HolidayRed
-                        assignments.isNotEmpty() -> contrastingTextColor(bandColors.first()).copy(alpha = 0.85f)
-                        isToday -> MaterialTheme.colorScheme.primary
-                        inMonth -> MaterialTheme.colorScheme.onSurface
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    // 근무 색 위에서도 빨간 날짜가 보이도록 흰 바탕을 깐다.
-                    modifier = Modifier
-                        .background(
-                            if (red && assignments.isNotEmpty()) Color.White else Color.Transparent,
-                            RoundedCornerShape(4.dp),
-                        )
-                        .padding(horizontal = 2.dp),
-                )
-                Row(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    assignments.forEachIndexed { index, assignment ->
-                        Text(
-                            text = shiftsById[assignment.shiftTypeId]?.name
-                                ?: stringResource(R.string.unknown_shift),
-                            style = MaterialTheme.typography.labelSmall,
-                            lineHeight = 14.sp,
-                            color = contrastingTextColor(bandColors[index]),
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                if (holiday != null) HolidayLabel(holiday, Modifier.align(Alignment.CenterHorizontally))
-                events.take(MAX_CELL_EVENTS).forEach { CellEvent(it) }
-                if (events.size > MAX_CELL_EVENTS) {
-                    Text(
-                        text = "+${events.size - MAX_CELL_EVENTS}",
-                        fontSize = 9.sp,
-                        lineHeight = 12.sp,
-                        color = Color(0xFF11181C),
-                        modifier = Modifier
-                            .padding(top = 1.dp)
-                            .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(3.dp))
-                            .padding(horizontal = 3.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-private const val MAX_CELL_EVENTS = 2
-
-/** 달력에 그리는 일정 한 건(개인·외부 공통). */
+/** 주 보기의 일정 한 건(개인·외부 공통). */
 private data class DayEntry(val title: String, val color: Color, val startMinute: Int?, val endMinute: Int?)
-
-/** 월간 칸의 일정 한 줄: 색 세로 바 + 옅은 배경의 제목. */
-@Composable
-private fun CellEvent(event: DayEntry) {
-    val color = event.color
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 1.dp)
-            .background(lerp(Color.White, color, 0.18f), RoundedCornerShape(3.dp)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(2.dp).height(10.dp).background(color))
-        Text(
-            text = event.title,
-            fontSize = 9.sp,
-            lineHeight = 12.sp,
-            color = Color(0xFF11181C),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-    }
-}
 
 /** 주 보기의 일정 한 줄: 색 점 + 시간 + 제목. */
 @Composable
@@ -891,6 +761,7 @@ private fun YearGrid(
     assignmentsByDay: Map<Long, List<ShiftAssignment>>,
     shiftsById: Map<Long, ShiftType>,
     holidayName: (LocalDate) -> String?,
+    firstDay: DayOfWeek,
     onMonthClick: (YearMonth) -> Unit,
 ) {
     val today = remember { LocalDate.now() }
@@ -911,7 +782,7 @@ private fun YearGrid(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        val leading = month.atDay(1).dayOfWeek.value - 1
+                        val leading = (month.atDay(1).dayOfWeek.value - firstDay.value + 7) % 7
                         val cells = List(42) { index ->
                             val day = index - leading + 1
                             if (day in 1..month.lengthOfMonth()) month.atDay(day) else null
@@ -963,8 +834,6 @@ private fun MiniDay(date: LocalDate?, shiftColor: Int?, holiday: Boolean, isToda
     }
 }
 
-private val HolidayRed = Color(0xFFDC2626)
-
 @Composable
 private fun HolidayLabel(name: String, modifier: Modifier = Modifier) {
     Text(
@@ -978,10 +847,6 @@ private fun HolidayLabel(name: String, modifier: Modifier = Modifier) {
             .padding(horizontal = 2.dp),
     )
 }
-
-/** Color de texto legible sobre un fondo de color arbitrario. */
-private fun contrastingTextColor(background: Color): Color =
-    if (background.luminance() > 0.5f) Color(0xFF11181C) else Color.White
 
 @Composable
 private fun DayCard(
@@ -1004,7 +869,7 @@ private fun DayCard(
             containerColor = if (isToday) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
-                MaterialTheme.colorScheme.surface
+                MaterialTheme.colorScheme.surfaceContainerLow
             },
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isToday) 2.dp else 0.dp),
@@ -1020,19 +885,16 @@ private fun DayCard(
                 Text(
                     text = TimeUtils.dayLetter(date.dayOfWeek.value),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = dayColor(date.dayOfWeek, false, MaterialTheme.colorScheme.onSurfaceVariant),
                 )
                 Text(
                     text = date.dayOfMonth.toString(),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (holiday != null || date.dayOfWeek == DayOfWeek.SUNDAY) {
-                        HolidayRed
-                    } else if (isToday) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    color = dayColor(
+                        date.dayOfWeek, holiday != null,
+                        if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    ),
                 )
                 if (holiday != null) {
                     Text(
@@ -1089,7 +951,7 @@ private fun DayHeader(date: LocalDate, holiday: String?, isToday: Boolean, onCli
         Text(
             text = TimeUtils.dayLetter(date.dayOfWeek.value),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = dayColor(date.dayOfWeek, false, MaterialTheme.colorScheme.onSurfaceVariant),
         )
         Box(
             modifier = Modifier

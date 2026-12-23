@@ -64,6 +64,11 @@
             android:name=".alarm.AlarmReceiver"
             android:exported="false" />
 
+        <!-- 개인 일정 알림 -->
+        <receiver
+            android:name=".alarm.EventReminderReceiver"
+            android:exported="false" />
+
         <!-- Receiver que reprograma tras reinicio, cambio de hora o actualización -->
         <receiver
             android:name=".alarm.BootReceiver"

@@ -82,6 +82,9 @@ class DatabaseTest {
     @Test
     fun migrationFromVersion2KeepsData() = migrateFrom(2)
 
+    @Test
+    fun migrationFromVersion3KeepsData() = migrateFrom(3)
+
     /** 내보낸 v1 스키마로 옛 DB를 만들고, Room이 열면서 검증·이전하게 한다. */
     private fun migrateFrom(version: Int) = runBlocking {
         val name = "migration$version.db"
@@ -97,7 +100,14 @@ class DatabaseTest {
                         (0 until indices.length()).map { indices.getJSONObject(it).getString("createSql") }
                     statements.forEach { db.execSQL(it.replace("${'$'}{TABLE_NAME}", table)) }
                 }
-                if (version == 2) ShiftDatabase.MIGRATION_1_2.migrate(db)
+                if (version >= 2) ShiftDatabase.MIGRATION_1_2.migrate(db)
+                if (version == 3) {
+                    ShiftDatabase.MIGRATION_2_3.migrate(db)
+                    db.execSQL(
+                        "INSERT INTO personal_events (id, epochDay, title, startMinuteOfDay, memo, colorHex) " +
+                            "VALUES (5, 100, '기존 일정', 600, '메모', '#EF4444')",
+                    )
+                }
                 db.execSQL(
                     "INSERT INTO shift_types (id, name, startMinuteOfDay, endMinuteOfDay, colorArgb, " +
                         "alarmEnabled, alarmOffsetMinutes, alarmAtFixedTime, alarmMinuteOfDay, soundEnabled, " +
@@ -115,10 +125,16 @@ class DatabaseTest {
         }
 
         val db = Room.databaseBuilder(context(), ShiftDatabase::class.java, name)
-            .addMigrations(ShiftDatabase.MIGRATION_1_2, ShiftDatabase.MIGRATION_2_3)
+            .addMigrations(ShiftDatabase.MIGRATION_1_2, ShiftDatabase.MIGRATION_2_3, ShiftDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         assertEquals("주간", db.shiftDao().getShiftTypes().single().name)
+        if (version == 3) {
+            assertEquals(
+                PersonalEvent(5, 100, "기존 일정", 600, null, "메모", "#EF4444"),
+                db.personalEventDao().getById(5),
+            )
+        }
         repository(db).addPersonalEvent(PersonalEvent(epochDay = 1, title = "확인"))
         assertEquals(1, db.personalEventDao().getBetween(0, 2).size)
         db.close()
