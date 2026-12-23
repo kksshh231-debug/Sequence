@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -22,10 +24,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -34,6 +39,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.shiftmaster.app.R
+import com.shiftmaster.app.ui.calendar.EventEditor
 import com.shiftmaster.app.ui.calendar.WeekCalendarScreen
 import com.shiftmaster.app.ui.components.hasNotificationPermission
 import com.shiftmaster.app.ui.settings.SettingsScreen
@@ -102,7 +108,12 @@ private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = TABS.any { it.route == currentRoute }
 
+    val editorEvent by viewModel.editorEvent.collectAsStateWithLifecycle()
+
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
+        // 편집 화면이 덮고 있을 때는 뒤 화면을 화면 읽기에서도 감춘다.
+        modifier = if (editorEvent != null) Modifier.clearAndSetSemantics {} else Modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
@@ -156,5 +167,24 @@ private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
                 )
             }
         }
+    }
+
+    // Scaffold 바깥이라 하단 탭까지 덮고, 인셋은 편집 화면이 직접 적용한다.
+    editorEvent?.let { event ->
+        key(event) {
+            EventEditor(
+                event = event,
+                onDismiss = viewModel::closeEditor,
+                onSave = {
+                    viewModel.savePersonalEvent(it)
+                    viewModel.closeEditor()
+                },
+                onDelete = {
+                    if (event.id != 0L) viewModel.deletePersonalEvent(event.id)
+                    viewModel.closeEditor()
+                },
+            )
+        }
+    }
     }
 }

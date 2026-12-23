@@ -176,7 +176,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             else -> weekStart
         }
     }
-    var newEventDate by remember { mutableStateOf<LocalDate?>(null) }
+    val editorEvent by viewModel.editorEvent.collectAsStateWithLifecycle()
 
     val periodMinutes = remember(visibleDates, assignments, shiftsById, viewMode, currentMonth) {
         visibleDates.sumOf { date ->
@@ -357,7 +357,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
 
     if (viewMode != CalendarViewMode.YEAR) {
         Surface(
-            onClick = { newEventDate = selected },
+            onClick = { viewModel.openEditor(PersonalEvent(epochDay = selected.toEpochDay(), title = "")) },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
             shadowElevation = 4.dp,
@@ -370,18 +370,6 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             )
         }
     }
-    }
-
-    newEventDate?.let { date ->
-        EventEditor(
-            event = PersonalEvent(epochDay = date.toEpochDay(), title = ""),
-            onDismiss = { newEventDate = null },
-            onSave = {
-                viewModel.savePersonalEvent(it)
-                newEventDate = null
-            },
-            onDelete = { newEventDate = null },
-        )
     }
 
     if (showPresets) {
@@ -418,7 +406,8 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
         )
     }
 
-    sheetDate?.let { date ->
+    // 시트는 별도 창이라 편집 화면을 가린다. 편집하는 동안 감췄다가 닫으면 다시 보인다.
+    sheetDate?.takeIf { editorEvent == null }?.let { date ->
         AssignmentSheet(
             date = date,
             shiftTypes = shiftTypes,
@@ -426,8 +415,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             shiftsById = shiftsById,
             events = expandEvents(events, date, date).map { it.event },
             externalEvents = systemEvents[date.toEpochDay()].orEmpty(),
-            onSaveEvent = viewModel::savePersonalEvent,
-            onDeleteEvent = viewModel::deletePersonalEvent,
+            onEditEvent = viewModel::openEditor,
             onDismiss = { sheetDate = null },
             onAdd = { shiftTypeId, repeatWeekly ->
                 viewModel.assignShift(date, shiftTypeId, repeatWeekly)

@@ -288,6 +288,18 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         if (_viewMode.value == CalendarViewMode.YEAR) _viewMode.value = CalendarViewMode.MONTH
     }
 
+    /** 편집 화면에 열린 일정(새 일정은 id 0). 화면 최상위에서 덮어 그리려고 여기 둔다. */
+    private val _editorEvent = MutableStateFlow<PersonalEvent?>(null)
+    val editorEvent: StateFlow<PersonalEvent?> = _editorEvent.asStateFlow()
+
+    fun openEditor(event: PersonalEvent) {
+        _editorEvent.value = event
+    }
+
+    fun closeEditor() {
+        _editorEvent.value = null
+    }
+
     fun savePersonalEvent(event: PersonalEvent) {
         viewModelScope.launch {
             if (event.id == 0L) repository.addPersonalEvent(event) else repository.updatePersonalEvent(event)

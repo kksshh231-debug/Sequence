@@ -89,11 +89,9 @@ fun AssignmentSheet(
     onToggleMute: (ShiftAssignment) -> Unit,
     onRemove: (ShiftAssignment, Boolean) -> Unit,
     events: List<PersonalEvent>,
-    onSaveEvent: (PersonalEvent) -> Unit,
-    onDeleteEvent: (Long) -> Unit,
+    onEditEvent: (PersonalEvent) -> Unit,
     externalEvents: List<SystemEvent>,
 ) {
-    var editingEvent by remember { mutableStateOf<PersonalEvent?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var repeatWeekly by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf<ShiftAssignment?>(null) }
@@ -129,10 +127,10 @@ fun AssignmentSheet(
 
             SectionHeader(stringResource(R.string.event_section))
             events.forEach { event ->
-                EventRow(event = event, onClick = { editingEvent = event })
+                EventRow(event = event, onClick = { onEditEvent(event) })
                 Spacer(Modifier.height(6.dp))
             }
-            TextButton(onClick = { editingEvent = PersonalEvent(epochDay = date.toEpochDay(), title = "") }) {
+            TextButton(onClick = { onEditEvent(PersonalEvent(epochDay = date.toEpochDay(), title = "")) }) {
                 Text(stringResource(R.string.event_add))
             }
             Spacer(Modifier.height(8.dp))
@@ -175,21 +173,6 @@ fun AssignmentSheet(
                 }
             }
         }
-    }
-
-    editingEvent?.let { event ->
-        EventEditor(
-            event = event,
-            onDismiss = { editingEvent = null },
-            onSave = {
-                onSaveEvent(it)
-                editingEvent = null
-            },
-            onDelete = {
-                onDeleteEvent(event.id)
-                editingEvent = null
-            },
-        )
     }
 
     confirmRemove?.let { target ->
