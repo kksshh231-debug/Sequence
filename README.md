@@ -1,166 +1,40 @@
-# ShiftMaster
+# 시퀀스 (Sequence) v0.1.0
 
-Aplicación Android nativa que funciona como **calendario de gestión de turnos laborales** con
-**alarmas fiables en segundo plano**. Todo el almacenamiento es **local** (Room/SQLite) y la app
-funciona **sin conexión**.
+인터넷 없이 쓰는 한국형 교대근무 달력·알람 앱입니다. 패키지 `com.sooma.sequence`, Android 8.0 이상.
 
-- **Paquete:** `com.shiftmaster.app`
-- **Versión:** 1.0.0 (versionCode 1)
-- **Compatibilidad:** Android 8.0 (API 26) o superior (compilada y dirigida a Android 16 / API 36)
-- **Stack:** Kotlin 2.0.20 · Jetpack Compose · Material 3 · Room · WorkManager
+## 기능
+- 교대 프리셋 8종(기아·현대 2교대, 4조 2교대 2종, 3조 2교대 2종, 4조 3교대, 3조 1교대, 간호사 3교대) → 조·기준일 선택으로 1년 치 생성
+- 붓으로 특근·연차·유급휴무 등 예외 칠하기 (프리셋을 다시 적용해도 유지)
+- 2026~2027년 공휴일 표시
+- 근무 태그별 알람 분기 (휴무·연차·공휴일은 기본 꺼짐, 설정에서 켤 수 있음)
+- `.ics` 내보내기 (이번 달부터 1년)
 
-## Características
+근무 시간은 예시 기본값이므로 사업장에 맞게 **근무** 탭에서 고쳐 쓰세요.
 
-1. **Configuración de turnos** — creación, edición y borrado de tipos de turno con nombre, hora de
-   inicio y fin personalizadas (incluidos turnos que cruzan medianoche) y color distintivo.
-2. **Calendario semanal o mensual** — cambia entre vista de semana y de mes. En la vista mensual,
-   cada día con turno se pinta completo con el color de su turno y muestra su nombre.
-3. **Asignación de turnos** — asigna un turno a un día concreto desde el panel de detalle, o usa el
-   **modo «Pintar»**: eliges un turno y tocas los días para asignarlo rápidamente.
-4. **Patrones recurrentes** — repetición semanal automática, con personalización por día individual
-   (horario propio, nota, silencio puntual).
-5. **Sistema de alarmas** — alarma por turno con vibración, tono configurable, modo «X minutos antes
-   del inicio» o «hora fija» y tiempo de posposición.
-6. **Activación automática** — `AlarmManager.setExactAndAllowWhileIdle` + `ForegroundService` de
-   reproducción, con reprogramación diaria vía `WorkManager` y tras reinicio (`BOOT_COMPLETED`).
-7. **Gestión de permisos** — notificaciones, alarmas exactas y batería, con explicación en *Ajustes*.
+## 프리셋·공휴일 데이터
+- `app/src/main/assets/presets/korean_shift_presets.json` — 필드: `id, companyOrCategory, name, cycleDays, sequence, teamOffsets, defaultTimes, labels, colorHex`.
+  근무 코드는 `D` 주간, `E` 오후, `N` 야간, `S` 당직, `B` 비번, `O` 휴무.
+- `app/src/main/assets/holidays/kr_holidays_2026_2027.json` — 임시공휴일이 지정되면 갱신해야 합니다.
 
-## Capturas / demo
-
-<img width="505" height="1024" alt="image" src="https://github.com/user-attachments/assets/4964c6a7-6609-4577-94df-759da2ca5262" />
-
-
-## Estructura del proyecto
-
-```
-app/src/main/java/com/shiftmaster/app/
-├── ShiftMasterApplication.kt      # Punto de composición de dependencias (inyección manual)
-├── data/                          # Room: entidades, DAO, base de datos y repositorio
-│   ├── ShiftType.kt               # Tipo de turno (horario, color, alarma)
-│   ├── ShiftAssignment.kt         # Turno asignado a un día concreto
-│   ├── WeeklyPattern.kt           # Patrón de repetición semanal
-│   ├── ShiftDao.kt                # Consultas (Flow + suspend)
-│   ├── ShiftDatabase.kt           # Instancia única de Room
-│   └── ShiftRepository.kt         # Única fuente de verdad
-├── alarm/                         # Motor de alarmas
-│   ├── AlarmPlanner.kt            # Cálculo puro del plan de alarmas
-│   ├── AlarmScheduler.kt          # Programación/cancelación en AlarmManager
-│   ├── AlarmReceiver.kt           # Entrada de las alarmas del sistema
-│   ├── AlarmService.kt            # Foreground service que suena y vibra
-│   ├── AlarmNotifications.kt      # Canales y notificación de alarma
-│   ├── AlarmPayload.kt            # Datos serializados al receiver/servicio
-│   ├── AlarmCoordinator.kt        # Orquesta materialización + reprogramación
-│   ├── AlarmRescheduleWorker.kt   # WorkManager: mantenimiento periódico
-│   └── BootReceiver.kt            # Reinicio, cambio de hora y actualización
-├── ui/                            # Jetpack Compose
-│   ├── MainActivity.kt            # Activity única + NavigationBar + NavHost
-│   ├── ShiftMasterViewModel.kt    # Estado y acciones de la UI
-│   ├── calendar/                  # Calendario semanal/mensual y diálogos de asignación
-│   ├── shifts/                    # Lista y editor de turnos
-│   ├── settings/                  # Ajustes, permisos y próximas alarmas
-│   ├── alarm/AlarmActivity.kt     # Pantalla de alarma a pantalla completa
-│   ├── components/                # Componentes reutilizables
-│   └── theme/                     # Tema Material 3
-└── util/                          # Fechas, paleta de colores y accesos al sistema
-```
-
-## Compilar
-
-### Requisitos
-- **JDK 17**
-- **Android SDK** con *platform* 36 y *build-tools* 36.0.0
-- Gradle se descarga automáticamente mediante el wrapper incluido (Gradle 8.9)
-
-### APK (instalación manual)
+## 빌드
+JDK 17, Android SDK 36.
 
 ```bash
-# APK de depuración (más grande, sin ofuscación)
-./gradlew :app:assembleDebug
-
-# APK de release (ofuscado, recursos reducidos y firmado)
-./gradlew :app:assembleRelease
+./gradlew :app:testReleaseUnitTest :app:assembleRelease
 ```
 
-| Variante | Ruta |
-| --- | --- |
-| Debug   | `app/build/outputs/apk/debug/app-debug.apk` |
-| Release | `app/build/outputs/apk/release/app-release.apk` |
+GitHub Actions(`Build APK`)가 APK와 sha256을 아티팩트로 올립니다. 서명 시크릿
+`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`가 없으면 임시 키로 서명하므로,
+기존 설치 위에 업데이트할 수 없습니다(삭제 후 설치해야 하며 데이터가 지워집니다).
 
-Instalar en un dispositivo conectado por ADB:
+## v0.2.0 예정 (웨이크미 이식)
+`alarm/AlarmOverlay.kt`(상단 알약 오버레이·이어폰 더블탭 종료), `alarm/PreNotifier.kt`(미리알림).
 
-```bash
-adb install -r app/build/outputs/apk/release/app-release.apk
-```
-
-### AAB (Google Play)
-
-```bash
-./gradlew :app:bundleRelease
-```
-
-Salida: `app/build/outputs/bundle/release/app-release.aab`.
-
-## Firma de release
-
-El APK/AAB de release se firma con un **keystore propio**. La configuración está en
-`app/build.gradle.kts` y lee las credenciales de `keystore.properties` (que **no** se sube al
-repositorio). Estructura del archivo:
-
-```properties
-storeFile=keystore/shiftmaster-release.jks
-storePassword=********
-keyAlias=shiftmaster
-keyPassword=********
-```
-
-> ⚠️ **Guarda `keystore/shiftmaster-release.jks` y las credenciales en un lugar seguro y privado.**
-> Sin ellos no podrás publicar futuras actualizaciones. Nunca los subas a GitHub.
-
-Crear un keystore nuevo (solo la primera vez):
-
-```bash
-keytool -genkeypair -v -keystore keystore/shiftmaster-release.jks \
-  -alias shiftmaster -keyalg RSA -keysize 2048 -validity 10000
-```
-
-## Permisos
-
-La app solicita los siguientes permisos, explicados al usuario en la pantalla de *Ajustes*:
-
-| Permiso | Para qué |
-| --- | --- |
-| `POST_NOTIFICATIONS` (Android 13+) | Mostrar el aviso de alarma |
-| `SCHEDULE_EXACT_ALARM` (Android 12+) | Alarmas a la hora exacta (incluso en reposo) |
-| `RECEIVE_BOOT_COMPLETED` | Reprogramar alarmas tras reiniciar |
-| `VIBRATE`, `WAKE_LOCK` | Vibración y mantener la CPU activa al sonar |
-| `USE_FULL_SCREEN_INTENT` | Pantalla de alarma sobre el bloqueo |
-| `FOREGROUND_SERVICE[_SPECIAL_USE]` | Servicio que reproduce la alarma |
-| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Evitar retrasos por el ahorro de energía |
-
-## Documentación
-
-- [Arquitectura](docs/ARQUITECTURA.md)
-- [Guía de uso](docs/GUIA_DE_USUARIO.md)
-- [Plan de pruebas](docs/PLAN_DE_PRUEBAS.md)
-
-## Contribuir
-
-Las contribuciones son bienvenidas. Como el proyecto es software libre, puedes hacer *fork*,
-enviar *commits* y proponer cambios mediante *pull request*, siempre que se respete la licencia.
-
-1. Haz un *fork* del repositorio.
-2. Crea una rama: `git checkout -b mejora/mi-cambio`.
-3. Realiza tus cambios y añade pruebas cuando proceda.
-4. Envía un *pull request* describiendo la mejora.
-
-## Licencia
-
-Este proyecto se distribuye bajo la **GNU General Public License v3.0 (GPL-3.0)** — ver el archivo
-[LICENSE](LICENSE) para el texto completo.
-
-Es una licencia **copyleft**: puedes usar, estudiar, modificar y redistribuir el código libremente
-(incluyendo el envío de *commits* y cambios), **siempre que cualquier versión modificada o derivada
-se siga distribuyendo como software libre y de código abierto bajo la misma licencia GPL-3.0**, con
-su código fuente disponible.
+## 라이선스·저작권
+[ShiftMaster](https://github.com/Sermega5/Shiftmaster)를 2026년 12월에 수정한 파생 저작물이며
+**GPL-3.0** ([LICENSE](LICENSE))으로 배포합니다.
 
 Copyright (C) 2026 ShiftMaster y colaboradores.
+수정 부분 Copyright (C) 2026 Sequence contributors.
+
+프리셋 JSON 구조는 [MyShiftPlan/shift-patterns](https://github.com/MyShiftPlan/shift-patterns)(CC BY 4.0)를 참고했습니다.

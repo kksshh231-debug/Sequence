@@ -1,0 +1,50 @@
+package com.shiftmaster.app.data
+
+import android.content.Context
+import com.shiftmaster.app.alarm.AlarmPolicy
+import java.time.LocalDate
+
+/** 마지막으로 적용한 프리셋. 색칠을 되돌릴 때 원래 근무를 복원하는 데 쓴다. */
+data class AppliedPreset(val presetId: String, val team: String, val referenceDate: LocalDate)
+
+/** 작은 설정값 저장소. */
+class AppSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("sequence_settings", Context.MODE_PRIVATE)
+
+    var alarmPolicy: AlarmPolicy
+        get() = AlarmPolicy(
+            alarmOnRestDays = prefs.getBoolean("alarm_rest", false),
+            alarmOnHolidays = prefs.getBoolean("alarm_holiday", false),
+        )
+        set(value) {
+            prefs.edit()
+                .putBoolean("alarm_rest", value.alarmOnRestDays)
+                .putBoolean("alarm_holiday", value.alarmOnHolidays)
+                .apply()
+        }
+
+    var appliedPreset: AppliedPreset?
+        get() {
+            val id = prefs.getString("preset_id", null) ?: return null
+            val team = prefs.getString("preset_team", null) ?: return null
+            return AppliedPreset(id, team, LocalDate.ofEpochDay(prefs.getLong("preset_ref", 0L)))
+        }
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) {
+                editor.remove("preset_id").remove("preset_team").remove("preset_ref")
+            } else {
+                editor.putString("preset_id", value.presetId)
+                    .putString("preset_team", value.team)
+                    .putLong("preset_ref", value.referenceDate.toEpochDay())
+            }
+            editor.apply()
+        }
+
+    /** 지금 AlarmManager에 걸려 있는 알람의 assignment id. 삭제된 일정의 알람도 취소하기 위해 보관한다. */
+    var scheduledAlarmIds: Set<Long>
+        get() = prefs.getStringSet("scheduled_ids", emptySet()).orEmpty().map { it.toLong() }.toSet()
+        set(value) {
+            prefs.edit().putStringSet("scheduled_ids", value.map { it.toString() }.toSet()).apply()
+        }
+}

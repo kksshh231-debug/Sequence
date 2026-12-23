@@ -77,6 +77,7 @@ fun ShiftChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showWeekdayHeader: Boolean = false,
+    alarmAllowed: Boolean = true,
 ) {
     val accent = Color(shift?.colorArgb ?: 0xFF64748B.toInt())
     val background = if (accent.luminance() > 0.6f) {
@@ -86,7 +87,7 @@ fun ShiftChip(
     }
     val startMinute = shift?.let { AlarmPlanner.effectiveStartMinute(it, assignment) }
     val endMinute = shift?.let { AlarmPlanner.effectiveEndMinute(it, assignment) }
-    val alarmOn = shift != null && AlarmPlanner.producesAlarm(shift, assignment)
+    val alarmOn = shift != null && alarmAllowed && AlarmPlanner.producesAlarm(shift, assignment)
 
     Surface(
         onClick = onClick,
@@ -127,7 +128,7 @@ fun ShiftChip(
                     modifier = Modifier.size(13.dp),
                 )
             }
-            if (startMinute != null && endMinute != null) {
+            if (startMinute != null && endMinute != null && shift?.isRest != true) {
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "${TimeUtils.formatMinuteOfDay(startMinute)}–${TimeUtils.formatMinuteOfDay(endMinute)}",

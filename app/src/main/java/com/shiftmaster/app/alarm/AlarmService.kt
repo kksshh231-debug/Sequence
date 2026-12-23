@@ -33,6 +33,7 @@ class AlarmService : Service() {
     private var fallbackRingtone: Ringtone? = null
     private var vibrator: Vibrator? = null
     private var payload: AlarmPayload? = null
+    private val overlay: AlarmOverlay = AlarmOverlay.None
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -63,6 +64,7 @@ class AlarmService : Service() {
         payload = incoming
         startForegroundWithNotification(incoming)
         startRinging(incoming)
+        overlay.show(incoming)
         return START_NOT_STICKY
     }
 
@@ -144,6 +146,7 @@ class AlarmService : Service() {
     }
 
     private fun stopRinging() {
+        overlay.dismiss()
         runCatching {
             player?.let {
                 if (it.isPlaying) it.stop()

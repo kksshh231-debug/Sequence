@@ -5,19 +5,20 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 /** Utilidades de fecha/hora compartidas por toda la aplicación. */
 object TimeUtils {
 
-    /** Locale fijo para que los nombres de días y meses siempre se muestren en español. */
-    val SPANISH: Locale = Locale.forLanguageTag("es-ES")
-
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-    private val dayMonthFormatter = DateTimeFormatter.ofPattern("d MMM", SPANISH)
-    private val fullDateFormatter = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", SPANISH)
-    private val dayOfWeekFormatter = DateTimeFormatter.ofPattern("EEEE", SPANISH)
-    private val monthYearFormatter = DateTimeFormatter.ofPattern("MMMM 'de' yyyy", SPANISH)
+
+    /** 앱 문자열이 있는 언어(한국어/영어)에 맞춘다. */
+    private val korean: Boolean get() = Locale.getDefault().language == "ko"
+    private val locale: Locale get() = if (korean) Locale.KOREA else Locale.US
+
+    private fun format(date: LocalDate, ko: String, en: String): String =
+        DateTimeFormatter.ofPattern(if (korean) ko else en, locale).format(date)
 
     /** Lunes de la semana a la que pertenece [date]. */
     fun startOfWeek(date: LocalDate): LocalDate = date.with(DayOfWeek.MONDAY)
@@ -54,53 +55,35 @@ object TimeUtils {
         )
     }
 
-    /** Formatea una duración en minutos como `8 h` o `8 h 30 min`. */
+    /** `8시간 30분` / `8 h 30 min` */
     fun formatDuration(totalMinutes: Int): String {
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
+        val hourUnit = if (korean) "시간" else " h"
+        val minuteUnit = if (korean) "분" else " min"
         return when {
-            hours == 0 -> "$minutes min"
-            minutes == 0 -> "$hours h"
-            else -> "$hours h $minutes min"
+            hours == 0 -> "$minutes$minuteUnit"
+            minutes == 0 -> "$hours$hourUnit"
+            else -> "$hours$hourUnit $minutes$minuteUnit"
         }
     }
 
-    /** `1 dic` */
-    fun formatDayMonth(date: LocalDate): String =
-        capitalize(dayMonthFormatter.format(date))
+    fun formatDayMonth(date: LocalDate): String = format(date, "M월 d일", "MMM d")
 
-    /** `Lunes, 1 de diciembre` */
-    fun formatFullDate(date: LocalDate): String =
-        capitalize(fullDateFormatter.format(date))
+    fun formatFullDate(date: LocalDate): String = format(date, "M월 d일 EEEE", "EEEE, MMMM d")
 
-    /** `Lunes` */
-    fun formatDayOfWeek(date: LocalDate): String =
-        capitalize(dayOfWeekFormatter.format(date))
+    fun formatDayOfWeek(date: LocalDate): String = format(date, "EEEE", "EEEE")
 
-    /** `1 dic – 7 dic` */
     fun formatWeekRange(weekStart: LocalDate): String =
         "${formatDayMonth(weekStart)} – ${formatDayMonth(weekStart.plusDays(6))}"
 
-    /** `Diciembre de 2026` */
-    fun formatMonthYear(date: LocalDate): String =
-        capitalize(monthYearFormatter.format(date))
+    fun formatMonthYear(date: LocalDate): String = format(date, "yyyy년 M월", "MMMM yyyy")
 
-    /** Letra del día de la semana (1 = lunes … 7 = domingo). */
+    /** 요일 한 글자 (1 = 월 … 7 = 일). */
     fun dayLetter(dayOfWeek: Int): String =
-        when (dayOfWeek) {
-            1 -> "L"
-            2 -> "M"
-            3 -> "X"
-            4 -> "J"
-            5 -> "V"
-            6 -> "S"
-            else -> "D"
-        }
+        DayOfWeek.of(dayOfWeek).getDisplayName(TextStyle.NARROW, locale)
 
     /** Convierte un [LocalDateTime] a milisegundos desde la época usando la zona del dispositivo. */
     fun toEpochMillis(dateTime: LocalDateTime): Long =
         dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-
-    private fun capitalize(text: String): String =
-        text.replaceFirstChar { char -> if (char.isLowerCase()) char.titlecase(SPANISH) else char.toString() }
 }

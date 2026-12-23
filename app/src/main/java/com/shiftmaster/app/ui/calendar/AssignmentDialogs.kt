@@ -50,6 +50,7 @@ import com.shiftmaster.app.ui.components.LabeledRow
 import com.shiftmaster.app.ui.components.SectionHeader
 import com.shiftmaster.app.ui.components.ShiftColorDot
 import com.shiftmaster.app.ui.components.TimePickerDialog
+import com.shiftmaster.app.ui.components.labelRes
 import com.shiftmaster.app.util.TimeUtils
 import java.time.LocalDate
 
@@ -185,7 +186,7 @@ private fun AssignmentRow(
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
-                if (startMinute != null && endMinute != null) {
+                if (startMinute != null && endMinute != null && shift?.isRest != true) {
                     Text(
                         text = "${TimeUtils.formatMinuteOfDay(startMinute)}–" +
                             "${TimeUtils.formatMinuteOfDay(endMinute)}",
@@ -255,9 +256,13 @@ private fun AddShiftRow(
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = "${TimeUtils.formatMinuteOfDay(shift.startMinuteOfDay)}–" +
-                        "${TimeUtils.formatMinuteOfDay(shift.endMinuteOfDay)}  ·  " +
-                        TimeUtils.formatDuration(shift.durationMinutes),
+                    text = if (shift.isRest) {
+                        stringResource(shift.shiftCategory.labelRes)
+                    } else {
+                        "${TimeUtils.formatMinuteOfDay(shift.startMinuteOfDay)}–" +
+                            "${TimeUtils.formatMinuteOfDay(shift.endMinuteOfDay)}  ·  " +
+                            TimeUtils.formatDuration(shift.durationMinutes)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

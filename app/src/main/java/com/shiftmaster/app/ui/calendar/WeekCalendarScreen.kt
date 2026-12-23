@@ -73,8 +73,10 @@ import com.shiftmaster.app.ui.ShiftMasterViewModel
 import com.shiftmaster.app.ui.components.ShiftChip
 import com.shiftmaster.app.ui.components.ShiftColorDot
 import com.shiftmaster.app.ui.components.rememberExactAlarmAllowed
+import com.shiftmaster.app.ui.preset.PresetDialog
 import com.shiftmaster.app.util.SystemSettings
 import com.shiftmaster.app.util.TimeUtils
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -101,6 +103,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     var editingAssignment by remember { mutableStateOf<ShiftAssignment?>(null) }
     var paintMode by rememberSaveable { mutableStateOf(false) }
     var paintShiftId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showPresets by rememberSaveable { mutableStateOf(false) }
 
     val shiftsById = remember(shiftTypes) { shiftTypes.associateBy { it.id } }
     val assignmentsByDay = remember(assignments) { assignments.groupBy { it.epochDay } }
@@ -115,6 +118,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             }
             assignmentsByDay[date.toEpochDay()].orEmpty().sumOf { assignment ->
                 val shift = shiftsById[assignment.shiftTypeId] ?: return@sumOf 0
+                if (shift.isRest) return@sumOf 0
                 val start = AlarmPlanner.effectiveStartMinute(shift, assignment)
                 val end = AlarmPlanner.effectiveEndMinute(shift, assignment)
                 if (end <= start) end + 1440 - start else end - start
@@ -128,13 +132,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     val onDayClick: (LocalDate) -> Unit = { date ->
         val shiftId = paintShiftId
         if (paintMode && shiftId != null) {
-            val existing = assignmentsByDay[date.toEpochDay()].orEmpty()
-                .firstOrNull { it.shiftTypeId == shiftId }
-            if (existing != null) {
-                viewModel.removeAssignment(existing, false)
-            } else {
-                viewModel.assignShift(date, shiftId, false)
-            }
+            viewModel.paintShift(date, shiftId)
         } else {
             sheetDate = date
         }
@@ -154,6 +152,9 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 )
             },
             actions = {
+                TextButton(onClick = { showPresets = true }) {
+                    Text(stringResource(R.string.preset_title))
+                }
                 TextButton(onClick = viewModel::goToToday) {
                     Text(stringResource(R.string.calendar_today))
                 }
@@ -234,7 +235,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
         )
 
         when {
-            shiftTypes.isEmpty() -> EmptyState()
+            shiftTypes.isEmpty() -> EmptyState(onChoosePreset = { showPresets = true })
             viewMode == CalendarViewMode.MONTH -> MonthGrid(
                 dates = monthDates,
                 month = currentMonth,
@@ -242,11 +243,14 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 shiftsById = shiftsById,
                 paintShiftId = if (painting) paintShiftId else null,
                 onDayClick = onDayClick,
+                holidayName = viewModel::holidayName,
             )
             else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val wideLayout = maxWidth >= 720.dp
                 if (wideLayout) {
                     WideWeekGrid(
+                        holidayName = viewModel::holidayName,
+                        alarmAllowed = viewModel::alarmAllowed,
                         weekDates = weekDates,
                         assignmentsByDay = assignmentsByDay,
                         shiftsById = shiftsById,
@@ -256,6 +260,8 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                     )
                 } else {
                     CompactWeekList(
+                        holidayName = viewModel::holidayName,
+                        alarmAllowed = viewModel::alarmAllowed,
                         weekDates = weekDates,
                         assignmentsByDay = assignmentsByDay,
                         shiftsById = shiftsById,
@@ -266,6 +272,18 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 }
             }
         }
+    }
+
+    if (showPresets) {
+        PresetDialog(
+            presets = viewModel.presets,
+            current = viewModel.appliedPreset(),
+            onDismiss = { showPresets = false },
+            onApply = { preset, team, reference, alarms ->
+                viewModel.applyPreset(preset, team, reference, alarms)
+                showPresets = false
+            },
+        )
     }
 
     sheetDate?.let { date ->
@@ -283,7 +301,9 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 editingAssignment = assignment
             },
             onToggleMute = { assignment ->
-                viewModel.updateAssignment(assignment.copy(alarmsMuted = !assignment.alarmsMuted))
+                viewModel.updateAssignment(
+                    assignment.copy(alarmsMuted = !assignment.alarmsMuted, customized = true),
+                )
                 sheetDate = null
             },
             onRemove = { assignment, removePattern ->
@@ -451,6 +471,8 @@ private fun CalendarNavigator(
 
 @Composable
 private fun WideWeekGrid(
+    holidayName: (LocalDate) -> String?,
+    alarmAllowed: (ShiftType, LocalDate) -> Boolean,
     weekDates: List<LocalDate>,
     assignmentsByDay: Map<Long, List<ShiftAssignment>>,
     shiftsById: Map<Long, ShiftType>,
@@ -473,6 +495,7 @@ private fun WideWeekGrid(
             ) {
                 DayHeader(
                     date = date,
+                    holiday = holidayName(date),
                     isToday = date == today,
                     onClick = { onDayClick(date) },
                 )
@@ -482,6 +505,7 @@ private fun WideWeekGrid(
                         shift = shiftsById[assignment.shiftTypeId],
                         assignment = assignment,
                         onClick = { onOpenAssignment(assignment) },
+                        alarmAllowed = shiftsById[assignment.shiftTypeId]?.let { alarmAllowed(it, date) } == true,
                         modifier = Modifier.padding(bottom = 6.dp),
                         showWeekdayHeader = true,
                     )
@@ -500,6 +524,8 @@ private fun WideWeekGrid(
 
 @Composable
 private fun CompactWeekList(
+    holidayName: (LocalDate) -> String?,
+    alarmAllowed: (ShiftType, LocalDate) -> Boolean,
     weekDates: List<LocalDate>,
     assignmentsByDay: Map<Long, List<ShiftAssignment>>,
     shiftsById: Map<Long, ShiftType>,
@@ -517,6 +543,8 @@ private fun CompactWeekList(
             val dayAssignments = assignmentsByDay[date.toEpochDay()].orEmpty()
             DayCard(
                 date = date,
+                holiday = holidayName(date),
+                alarmAllowed = alarmAllowed,
                 isToday = date == today,
                 assignments = dayAssignments,
                 shiftsById = shiftsById,
@@ -540,6 +568,7 @@ private fun MonthGrid(
     shiftsById: Map<Long, ShiftType>,
     paintShiftId: Long?,
     onDayClick: (LocalDate) -> Unit,
+    holidayName: (LocalDate) -> String?,
 ) {
     val today = remember { LocalDate.now() }
     val weeks = remember(dates) { dates.chunked(7) }
@@ -574,6 +603,7 @@ private fun MonthGrid(
                 week.forEach { date ->
                     MonthCell(
                         date = date,
+                        holiday = holidayName(date),
                         inMonth = YearMonth.from(date) == month,
                         isToday = date == today,
                         assignments = assignmentsByDay[date.toEpochDay()].orEmpty(),
@@ -594,6 +624,7 @@ private fun MonthGrid(
 @Composable
 private fun MonthCell(
     date: LocalDate,
+    holiday: String?,
     inMonth: Boolean,
     isToday: Boolean,
     assignments: List<ShiftAssignment>,
@@ -626,17 +657,21 @@ private fun MonthCell(
             color = container,
             modifier = cellModifier,
         ) {
+            Box(Modifier.fillMaxSize()) {
+            if (holiday != null) HolidayLabel(holiday, Modifier.align(Alignment.BottomCenter))
             Text(
                 text = date.dayOfMonth.toString(),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
                 color = when {
+                    holiday != null || date.dayOfWeek == DayOfWeek.SUNDAY -> HolidayRed
                     isToday -> MaterialTheme.colorScheme.primary
                     inMonth -> MaterialTheme.colorScheme.onSurface
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
             )
+            }
         }
         return
     }
@@ -675,17 +710,38 @@ private fun MonthCell(
                     }
                 }
             }
+            val red = holiday != null || date.dayOfWeek == DayOfWeek.SUNDAY
             Text(
                 text = date.dayOfMonth.toString(),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = contrastingTextColor(bandColors.first()).copy(alpha = 0.85f),
+                color = if (red) HolidayRed else contrastingTextColor(bandColors.first()).copy(alpha = 0.85f),
+                // 근무 색 위에서도 빨간 날짜가 보이도록 흰 바탕을 깐다.
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 4.dp, top = 3.dp),
+                    .padding(start = 2.dp, top = 2.dp)
+                    .background(if (red) Color.White else Color.Transparent, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 2.dp),
             )
+            if (holiday != null) HolidayLabel(holiday, Modifier.align(Alignment.BottomCenter))
         }
     }
+}
+
+private val HolidayRed = Color(0xFFDC2626)
+
+@Composable
+private fun HolidayLabel(name: String, modifier: Modifier = Modifier) {
+    Text(
+        text = name,
+        style = MaterialTheme.typography.labelSmall,
+        color = HolidayRed,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(3.dp))
+            .padding(horizontal = 2.dp),
+    )
 }
 
 /** Color de texto legible sobre un fondo de color arbitrario. */
@@ -695,6 +751,8 @@ private fun contrastingTextColor(background: Color): Color =
 @Composable
 private fun DayCard(
     date: LocalDate,
+    holiday: String?,
+    alarmAllowed: (ShiftType, LocalDate) -> Boolean,
     isToday: Boolean,
     assignments: List<ShiftAssignment>,
     shiftsById: Map<Long, ShiftType>,
@@ -732,12 +790,22 @@ private fun DayCard(
                     text = date.dayOfMonth.toString(),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (isToday) {
+                    color = if (holiday != null || date.dayOfWeek == DayOfWeek.SUNDAY) {
+                        HolidayRed
+                    } else if (isToday) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
                 )
+                if (holiday != null) {
+                    Text(
+                        text = holiday,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = HolidayRed,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Column(
@@ -757,6 +825,7 @@ private fun DayCard(
                             shift = shiftsById[assignment.shiftTypeId],
                             assignment = assignment,
                             onClick = { onOpenAssignment(assignment) },
+                            alarmAllowed = shiftsById[assignment.shiftTypeId]?.let { alarmAllowed(it, date) } == true,
                             showWeekdayHeader = true,
                         )
                     }
@@ -773,7 +842,7 @@ private fun DayCard(
 }
 
 @Composable
-private fun DayHeader(date: LocalDate, isToday: Boolean, onClick: () -> Unit) {
+private fun DayHeader(date: LocalDate, holiday: String?, isToday: Boolean, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -799,11 +868,14 @@ private fun DayHeader(date: LocalDate, isToday: Boolean, onClick: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge,
                 color = if (isToday) {
                     MaterialTheme.colorScheme.onPrimary
+                } else if (holiday != null || date.dayOfWeek == DayOfWeek.SUNDAY) {
+                    HolidayRed
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
         }
+        if (holiday != null) HolidayLabel(holiday)
     }
 }
 
@@ -837,7 +909,7 @@ private fun ExactAlarmWarning() {
 }
 
 @Composable
-private fun EmptyState() {
+private fun EmptyState(onChoosePreset: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -851,5 +923,9 @@ private fun EmptyState() {
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(16.dp))
+        OutlinedButton(onClick = onChoosePreset) {
+            Text(stringResource(R.string.preset_open))
+        }
     }
 }

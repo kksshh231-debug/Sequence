@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ShiftMaster"
+rootProject.name = "Sequence"
 include(":app")

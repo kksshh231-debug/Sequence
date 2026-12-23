@@ -75,6 +75,17 @@ interface ShiftDao {
     @Query("SELECT * FROM shift_assignments WHERE patternId = :patternId AND customized = 0 AND epochDay >= :from")
     suspend fun getGeneratedAssignments(patternId: Long, from: Long): List<ShiftAssignment>
 
+    // --------------------------------------------------------------- 프리셋
+
+    @Query("DELETE FROM shift_assignments WHERE fromPreset = 1 AND customized = 0 AND epochDay >= :from")
+    suspend fun deleteUntouchedPresetAssignments(from: Long)
+
+    @Query("SELECT * FROM shift_assignments WHERE epochDay = :epochDay")
+    suspend fun getAssignmentsOn(epochDay: Long): List<ShiftAssignment>
+
+    @Query("SELECT COUNT(*) FROM shift_assignments WHERE shiftTypeId = :shiftTypeId")
+    suspend fun countAssignmentsOfType(shiftTypeId: Long): Int
+
     // --------------------------------------------------------------- Patrones
 
     @Query("SELECT * FROM weekly_patterns")

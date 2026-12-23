@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,7 +47,9 @@ import com.shiftmaster.app.BuildConfig
 import com.shiftmaster.app.R
 import com.shiftmaster.app.alarm.AlarmEvent
 import com.shiftmaster.app.ui.ShiftMasterViewModel
+import com.shiftmaster.app.ui.components.LabeledRow
 import com.shiftmaster.app.ui.components.SectionHeader
+import com.shiftmaster.app.ui.preset.PresetDialog
 import com.shiftmaster.app.ui.components.rememberExactAlarmAllowed
 import com.shiftmaster.app.ui.components.rememberNotificationAllowed
 import com.shiftmaster.app.ui.components.rememberNotificationPermissionRequester
@@ -64,6 +67,8 @@ fun SettingsScreen(viewModel: ShiftMasterViewModel) {
     val requestNotifications = rememberNotificationPermissionRequester()
     val upcoming by viewModel.upcomingAlarms.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
+    var showPresets by remember { mutableStateOf(false) }
+    val alarmPolicy by viewModel.alarmPolicy.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(R.string.settings_title)) })
@@ -74,6 +79,37 @@ fun SettingsScreen(viewModel: ShiftMasterViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
+            SectionHeader(stringResource(R.string.settings_shift_section))
+            OutlinedButton(onClick = { showPresets = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.preset_open))
+            }
+            OutlinedButton(onClick = { viewModel.exportIcs(context) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.export_ics))
+            }
+            LabeledRow(label = stringResource(R.string.settings_alarm_rest)) {
+                Switch(
+                    checked = alarmPolicy.alarmOnRestDays,
+                    onCheckedChange = { viewModel.setAlarmPolicy(alarmPolicy.copy(alarmOnRestDays = it)) },
+                )
+            }
+            LabeledRow(label = stringResource(R.string.settings_alarm_holiday)) {
+                Switch(
+                    checked = alarmPolicy.alarmOnHolidays,
+                    onCheckedChange = { viewModel.setAlarmPolicy(alarmPolicy.copy(alarmOnHolidays = it)) },
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_alarm_holiday_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Text(
+                text = stringResource(R.string.settings_holiday_range),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+
             SectionHeader(stringResource(R.string.settings_permissions))
             PermissionRow(
                 title = stringResource(R.string.settings_notifications),
@@ -163,6 +199,18 @@ fun SettingsScreen(viewModel: ShiftMasterViewModel) {
             )
             Spacer(Modifier.height(32.dp))
         }
+    }
+
+    if (showPresets) {
+        PresetDialog(
+            presets = viewModel.presets,
+            current = viewModel.appliedPreset(),
+            onDismiss = { showPresets = false },
+            onApply = { preset, team, reference, alarms ->
+                viewModel.applyPreset(preset, team, reference, alarms)
+                showPresets = false
+            },
+        )
     }
 
     if (confirmClear) {

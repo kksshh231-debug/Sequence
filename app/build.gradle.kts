@@ -22,14 +22,14 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.shiftmaster.app"
+        applicationId = "com.sooma.sequence"
         minSdk = 26          // Android 8.0 Oreo
         targetSdk = 36       // Android 16 (requisito de Google Play para apps nuevas)
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "0.1.0"
 
         vectorDrawables { useSupportLibrary = true }
-        resourceConfigurations += listOf("es", "en")
+        resourceConfigurations += listOf("en", "ko")
     }
 
     signingConfigs {
@@ -125,6 +125,8 @@ dependencies {
 
     // Tests
     testImplementation("junit:junit:4.13.2")
+    // 안드로이드 내장 org.json은 단위 테스트에서 스텁이므로 JVM 구현을 따로 넣는다.
+    testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")

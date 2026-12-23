@@ -1,0 +1,348 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "id": "kia_hyundai_2",
+      "companyOrCategory": "기아·현대",
+      "name": "2교대 (주/야 5근 2휴)",
+      "cycleDays": 14,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "D",
+        "D",
+        "O",
+        "O",
+        "N",
+        "N",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 7
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "06:45",
+          "end": "15:30"
+        },
+        "N": {
+          "start": "15:30",
+          "end": "00:10"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "O": "휴무",
+        "N": "야간"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "O": "#22C55E",
+        "N": "#4F46E5"
+      }
+    },
+    {
+      "id": "four_team_two_shift_8d",
+      "companyOrCategory": "4조 2교대",
+      "name": "주주야야비휴휴휴 (8일)",
+      "cycleDays": 8,
+      "sequence": [
+        "D",
+        "D",
+        "N",
+        "N",
+        "B",
+        "O",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4,
+        "D": 6
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "N": {
+          "start": "19:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "B": "비번",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "B": "#64748B",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "four_team_two_shift_3on3off",
+      "companyOrCategory": "4조 2교대",
+      "name": "3근 3휴 (12일, 공장 표준형)",
+      "cycleDays": 12,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "O",
+        "O",
+        "O",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 3,
+        "C": 6,
+        "D": 9
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "N": {
+          "start": "19:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "O": "휴무",
+        "N": "야간"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "O": "#22C55E",
+        "N": "#4F46E5"
+      }
+    },
+    {
+      "id": "three_team_two_shift_3d",
+      "companyOrCategory": "3조 2교대",
+      "name": "주야비 (3일)",
+      "cycleDays": 3,
+      "sequence": [
+        "D",
+        "N",
+        "B"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 1,
+        "C": 2
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "N": {
+          "start": "19:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "B": "비번"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "B": "#64748B"
+      }
+    },
+    {
+      "id": "three_team_two_shift_6d",
+      "companyOrCategory": "3조 2교대",
+      "name": "주주야야비휴 (6일)",
+      "cycleDays": 6,
+      "sequence": [
+        "D",
+        "D",
+        "N",
+        "N",
+        "B",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "N": {
+          "start": "19:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "B": "비번",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "B": "#64748B",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "four_team_three_shift_8d",
+      "companyOrCategory": "4조 3교대",
+      "name": "주주오오야야휴휴 (8일)",
+      "cycleDays": 8,
+      "sequence": [
+        "D",
+        "D",
+        "E",
+        "E",
+        "N",
+        "N",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4,
+        "D": 6
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "06:00",
+          "end": "14:00"
+        },
+        "E": {
+          "start": "14:00",
+          "end": "22:00"
+        },
+        "N": {
+          "start": "22:00",
+          "end": "06:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "E": "오후",
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "E": "#F97316",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "three_team_one_shift_fire",
+      "companyOrCategory": "3조 1교대",
+      "name": "당비비 (소방형)",
+      "cycleDays": 3,
+      "sequence": [
+        "S",
+        "B",
+        "B"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 1,
+        "C": 2
+      },
+      "defaultTimes": {
+        "S": {
+          "start": "09:00",
+          "end": "09:00"
+        }
+      },
+      "labels": {
+        "S": "당번",
+        "B": "비번"
+      },
+      "colorHex": {
+        "S": "#DC2626",
+        "B": "#64748B"
+      }
+    },
+    {
+      "id": "nurse_den",
+      "companyOrCategory": "간호사",
+      "name": "3교대 D/E/N (예시 순환)",
+      "cycleDays": 12,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "E",
+        "E",
+        "E",
+        "O",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 3,
+        "C": 6,
+        "D": 9
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "E": {
+          "start": "15:00",
+          "end": "23:00"
+        },
+        "N": {
+          "start": "23:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "D",
+        "E": "E",
+        "O": "OFF",
+        "N": "N"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "E": "#F97316",
+        "O": "#22C55E",
+        "N": "#4F46E5"
+      }
+    }
+  ]
+}

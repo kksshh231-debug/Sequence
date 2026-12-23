@@ -1,7 +1,9 @@
 package com.shiftmaster.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.shiftmaster.app.shift.ShiftCategory
 
 /**
  * Tipo de turno configurable por el usuario (p. ej. «Mañana», «Tarde», «Noche»).
@@ -34,13 +36,24 @@ data class ShiftType(
     val vibrate: Boolean = true,
     /** Minutos que se pospone la alarma al pulsar «Posponer». */
     val snoozeMinutes: Int = 5,
+    /** 근무 태그([ShiftCategory] 이름). */
+    @ColumnInfo(defaultValue = "'DAY'") val category: String = ShiftCategory.DAY.name,
+    /** 프리셋이 만든 근무면 "프리셋id:코드", 직접 만든 근무면 `null`. */
+    val presetKey: String? = null,
 ) {
+    val shiftCategory: ShiftCategory get() = ShiftCategory.from(category)
+
+    /** 휴무·연차처럼 근무 시간이 없는 유형. */
+    val isRest: Boolean get() = shiftCategory.isRest
+
     /** `true` cuando el turno termina al día siguiente (p. ej. 22:00 → 06:00). */
     val crossesMidnight: Boolean get() = endMinuteOfDay <= startMinuteOfDay
 
     /** Duración total del turno en minutos. */
     val durationMinutes: Int
-        get() = if (crossesMidnight) {
+        get() = if (isRest) {
+            0
+        } else if (crossesMidnight) {
             endMinuteOfDay + MINUTES_PER_DAY - startMinuteOfDay
         } else {
             endMinuteOfDay - startMinuteOfDay

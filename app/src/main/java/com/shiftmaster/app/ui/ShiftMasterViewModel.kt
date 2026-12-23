@@ -1,9 +1,19 @@
 package com.shiftmaster.app.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.shiftmaster.app.R
 import com.shiftmaster.app.ShiftMasterApplication
+import com.shiftmaster.app.alarm.AlarmPolicy
+import com.shiftmaster.app.data.AppliedPreset
+import com.shiftmaster.app.export.IcsEvent
+import com.shiftmaster.app.export.IcsExporter
+import com.shiftmaster.app.export.IcsShare
+import com.shiftmaster.app.shift.ShiftCategory
+import com.shiftmaster.app.shift.ShiftPreset
+import com.shiftmaster.app.ui.components.labelRes
 import com.shiftmaster.app.alarm.AlarmEvent
 import com.shiftmaster.app.alarm.AlarmPlanner
 import com.shiftmaster.app.data.ShiftAssignment
@@ -22,9 +32,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
+import java.time.ZoneId
 
 /** Modo de visualización del calendario: por semanas o por meses. */
 enum class CalendarViewMode { WEEK, MONTH }
@@ -99,6 +111,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
                     shifts = shifts.associateBy { it.id },
                     from = LocalDate.now(),
                     now = LocalDateTime.now(),
+                    allow = coordinator::allows,
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -134,6 +147,111 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         val today = LocalDate.now()
         _weekStart.value = TimeUtils.startOfWeek(today)
         _month.value = YearMonth.from(today)
+    }
+
+    // ------------------------------------------------------- 프리셋·공휴일·내보내기
+
+    val presets get() = app.presets
+
+    fun appliedPreset() = app.settings.appliedPreset
+
+    fun holidayName(date: LocalDate): String? = app.holidays.holidayName(date)
+
+    fun alarmAllowed(shift: ShiftType, date: LocalDate): Boolean = coordinator.allows(shift, date)
+
+    private val _alarmPolicy = MutableStateFlow(app.settings.alarmPolicy)
+    val alarmPolicy: StateFlow<AlarmPolicy> = _alarmPolicy.asStateFlow()
+
+    fun setAlarmPolicy(policy: AlarmPolicy) {
+        app.settings.alarmPolicy = policy
+        _alarmPolicy.value = policy
+        viewModelScope.launch {
+            coordinator.rescheduleAll()
+            revision.value++
+        }
+    }
+
+    fun applyPreset(preset: ShiftPreset, team: String, referenceDate: LocalDate, enableAlarms: Boolean) {
+        viewModelScope.launch {
+            val from = LocalDate.now().withDayOfMonth(1)
+            repository.applyPreset(preset, team, referenceDate, from, enableAlarms, exceptionTypes())
+            app.settings.appliedPreset = AppliedPreset(preset.id, team, referenceDate)
+            coordinator.rescheduleAll()
+            revision.value++
+            _messages.emit(app.getString(R.string.preset_applied))
+        }
+    }
+
+    /** 붓으로 칠하는 예외 근무(특근·연차·유급휴무). */
+    private fun exceptionTypes(): List<ShiftType> = listOf(
+        exceptionType(ShiftCategory.SPECIAL, 8 * 60, 17 * 60, 0xFFDC2626.toInt(), alarm = true),
+        exceptionType(ShiftCategory.ANNUAL_LEAVE, 0, 0, 0xFF0EA5E9.toInt(), alarm = false),
+        exceptionType(ShiftCategory.PAID_LEAVE, 0, 0, 0xFF14B8A6.toInt(), alarm = false),
+    )
+
+    private fun exceptionType(category: ShiftCategory, start: Int, end: Int, color: Int, alarm: Boolean) =
+        ShiftType(
+            name = app.getString(category.labelRes),
+            startMinuteOfDay = start,
+            endMinuteOfDay = end,
+            colorArgb = color,
+            alarmEnabled = alarm,
+            alarmOffsetMinutes = 60,
+            category = category.name,
+            presetKey = "common:${category.name}",
+        )
+
+    fun paintShift(date: LocalDate, shiftTypeId: Long) {
+        viewModelScope.launch {
+            repository.paintShift(date, shiftTypeId, presetShiftOn(date))
+            coordinator.rescheduleAll()
+            revision.value++
+        }
+    }
+
+    /** 적용한 프리셋대로라면 [date]에 들어갈 근무 유형. */
+    private suspend fun presetShiftOn(date: LocalDate): ShiftType? {
+        val applied = app.settings.appliedPreset ?: return null
+        val preset = app.presets.firstOrNull { it.id == applied.presetId } ?: return null
+        val from = LocalDate.now().withDayOfMonth(1)
+        if (date.isBefore(from) || !date.isBefore(from.plusYears(1))) return null
+        val key = "${preset.id}:${preset.codeOn(date, applied.team, applied.referenceDate)}"
+        return repository.shiftTypes().firstOrNull { it.presetKey == key }
+    }
+
+    /** 이번 달 1일부터 1년 치 근무를 .ics 문자열로 만든다. 일정이 없으면 `null`. */
+    private suspend fun buildIcs(): String? {
+        val from = LocalDate.now().withDayOfMonth(1)
+        val to = from.plusYears(1).minusDays(1)
+        repository.materializePatterns(from, to)
+        val types = repository.shiftTypes().associateBy { it.id }
+        val events = repository.assignmentsBetween(from, to).mapNotNull { assignment ->
+            val shift = types[assignment.shiftTypeId] ?: return@mapNotNull null
+            IcsEvent(
+                uid = "${assignment.epochDay}-${assignment.shiftTypeId}-${assignment.id}@sequence.sooma.com",
+                summary = shift.name,
+                date = LocalDate.ofEpochDay(assignment.epochDay),
+                startMinute = if (shift.isRest) null else AlarmPlanner.effectiveStartMinute(shift, assignment),
+                endMinute = if (shift.isRest) null else AlarmPlanner.effectiveEndMinute(shift, assignment),
+                description = assignment.note,
+            )
+        }
+        if (events.isEmpty()) return null
+        return IcsExporter.build(events, ZoneId.systemDefault(), Instant.now())
+    }
+
+    /** [context]는 공유 시트를 띄울 Activity 컨텍스트. */
+    fun exportIcs(context: Context) {
+        viewModelScope.launch {
+            runCatching {
+                val content = buildIcs()
+                if (content == null) {
+                    _messages.emit(app.getString(R.string.export_ics_empty))
+                } else {
+                    IcsShare.share(context, content, "sequence.ics", app.getString(R.string.export_ics))
+                }
+            }.onFailure { _messages.emit(app.getString(R.string.export_failed)) }
+        }
     }
 
     // ---------------------------------------------------------------- Turnos
@@ -184,7 +302,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
             repository.removeAssignmentAndPattern(assignment, removePattern)
             coordinator.rescheduleAll()
             revision.value++
-            _messages.emit("Turno quitado del calendario")
+            _messages.emit(app.getString(R.string.assignment_removed))
         }
     }
 
@@ -193,7 +311,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     fun testAlarm(shiftType: ShiftType) {
         coordinator.testAlarm(shiftType)
         viewModelScope.launch {
-            _messages.emit(app.getString(com.shiftmaster.app.R.string.editor_test_alarm_done))
+            _messages.emit(app.getString(R.string.editor_test_alarm_done))
         }
     }
 
@@ -201,7 +319,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val count = coordinator.rescheduleAll()
             revision.value++
-            _messages.emit(app.getString(com.shiftmaster.app.R.string.settings_reschedule_done, count))
+            _messages.emit(app.getString(R.string.settings_reschedule_done, count))
         }
     }
 
@@ -212,9 +330,10 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     fun clearAllData() {
         viewModelScope.launch {
             repository.clearAllData()
+            app.settings.appliedPreset = null
             coordinator.rescheduleAll()
             revision.value++
-            _messages.emit("Datos eliminados")
+            _messages.emit(app.getString(R.string.settings_cleared))
         }
     }
 }

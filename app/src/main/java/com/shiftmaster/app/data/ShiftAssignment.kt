@@ -1,5 +1,6 @@
 package com.shiftmaster.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -46,4 +47,9 @@ data class ShiftAssignment(
     /** Silencia la alarma únicamente en esta ocurrencia. */
     val alarmsMuted: Boolean = false,
     val note: String? = null,
-)
+    /** 교대 프리셋이 자동 생성한 일정. 프리셋을 다시 적용하면 손대지 않은 것만 교체된다. */
+    @ColumnInfo(defaultValue = "0") val fromPreset: Boolean = false,
+) {
+    /** 사용자가 직접 넣거나 고친 일정. 자동 생성이 덮어쓰지 않는다. */
+    val isException: Boolean get() = customized || (!fromPreset && patternId == null)
+}

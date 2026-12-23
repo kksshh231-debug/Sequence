@@ -64,6 +64,8 @@ import com.shiftmaster.app.data.ShiftType
 import com.shiftmaster.app.ui.ShiftMasterViewModel
 import com.shiftmaster.app.ui.components.LabeledRow
 import com.shiftmaster.app.ui.components.SectionHeader
+import com.shiftmaster.app.ui.components.labelRes
+import com.shiftmaster.app.shift.ShiftCategory
 import com.shiftmaster.app.ui.components.TimePickerDialog
 import com.shiftmaster.app.util.ShiftPalette
 import com.shiftmaster.app.util.TimeUtils
@@ -92,6 +94,8 @@ fun ShiftEditorScreen(
     var ringtoneUri by remember { mutableStateOf<String?>(null) }
     var vibrate by remember { mutableStateOf(true) }
     var snoozeMinutes by remember { mutableStateOf(5) }
+    var category by remember { mutableStateOf(ShiftCategory.DAY) }
+    var presetKey by remember { mutableStateOf<String?>(null) }
     val repeatDays = remember { mutableStateListOf<Int>() }
     var nameError by remember { mutableStateOf(false) }
     var pickerTarget by remember { mutableStateOf<Int?>(null) }
@@ -114,6 +118,8 @@ fun ShiftEditorScreen(
                 ringtoneUri = shift.ringtoneUri
                 vibrate = shift.vibrate
                 snoozeMinutes = shift.snoozeMinutes
+                category = shift.shiftCategory
+                presetKey = shift.presetKey
             }
             repeatDays.clear()
             repeatDays.addAll(viewModel.loadRepeatDays(shiftId))
@@ -151,6 +157,8 @@ fun ShiftEditorScreen(
         ringtoneUri = ringtoneUri,
         vibrate = vibrate,
         snoozeMinutes = snoozeMinutes,
+        category = category.name,
+        presetKey = presetKey,
     )
     val previewAssignment = remember { ShiftAssignment(shiftTypeId = shiftId, epochDay = 0L) }
     val previewTrigger = AlarmPlanner.triggerDateTime(LocalDate.now(), currentShift, previewAssignment)
@@ -221,6 +229,22 @@ fun ShiftEditorScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            SectionHeader(stringResource(R.string.editor_category))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ShiftCategory.entries.forEach { item ->
+                    FilterChip(
+                        selected = item == category,
+                        onClick = { category = item },
+                        label = { Text(stringResource(item.labelRes)) },
+                    )
+                }
+            }
 
             Spacer(Modifier.height(8.dp))
             SectionHeader(stringResource(R.string.editor_start))

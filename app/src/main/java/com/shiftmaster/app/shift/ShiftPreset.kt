@@ -1,0 +1,79 @@
+package com.shiftmaster.app.shift
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+/** 근무 기본 시간(자정 기준 분). 종료가 시작 이하이면 다음 날에 끝난다. */
+data class ShiftTimes(val startMinute: Int, val endMinute: Int)
+
+/**
+ * 교대 패턴 한 개. JSON 문자열에서 읽으므로 내장 asset 외에 원격 JSON이나 파일 가져오기도
+ * [parse]만 호출하면 된다.
+ */
+data class ShiftPreset(
+    val id: String,
+    val companyOrCategory: String,
+    val name: String,
+    val cycleDays: Int,
+    val sequence: List<String>,
+    /** 조 이름 → 사이클 안에서 A조 대비 앞서는 일수. */
+    val teamOffsets: Map<String, Int>,
+    val defaultTimes: Map<String, ShiftTimes>,
+    val labels: Map<String, String>,
+    val colorHex: Map<String, String>,
+) {
+    init {
+        require(cycleDays > 0 && sequence.size == cycleDays) { "$id: sequence length must equal cycleDays" }
+        require(teamOffsets.isNotEmpty()) { "$id: teamOffsets is empty" }
+        sequence.forEach { ShiftCategory.fromCode(it) }
+    }
+
+    /** [referenceDate]를 A조 사이클 1일차로 볼 때 [team]의 [date] 근무 코드. */
+    fun codeOn(date: LocalDate, team: String, referenceDate: LocalDate): String {
+        val offset = requireNotNull(teamOffsets[team]) { "$id: unknown team $team" }
+        val days = ChronoUnit.DAYS.between(referenceDate, date) + offset
+        return sequence[Math.floorMod(days, cycleDays.toLong()).toInt()]
+    }
+
+    /** [from]부터 [to]까지(양끝 포함) 날짜별 근무 코드. */
+    fun generate(team: String, referenceDate: LocalDate, from: LocalDate, to: LocalDate): List<Pair<LocalDate, String>> =
+        generateSequence(from) { it.plusDays(1) }
+            .takeWhile { !it.isAfter(to) }
+            .map { it to codeOn(it, team, referenceDate) }
+            .toList()
+
+    companion object {
+        fun parse(json: String): List<ShiftPreset> {
+            val presets = JSONObject(json).getJSONArray("presets")
+            return (0 until presets.length()).map { fromJson(presets.getJSONObject(it)) }
+        }
+
+        private fun fromJson(o: JSONObject): ShiftPreset = ShiftPreset(
+            id = o.getString("id"),
+            companyOrCategory = o.getString("companyOrCategory"),
+            name = o.getString("name"),
+            cycleDays = o.getInt("cycleDays"),
+            sequence = o.getJSONArray("sequence").strings(),
+            teamOffsets = o.getJSONObject("teamOffsets").toMap { obj, key -> obj.getInt(key) },
+            defaultTimes = o.getJSONObject("defaultTimes").toMap { obj, key ->
+                val times = obj.getJSONObject(key)
+                ShiftTimes(minuteOf(times.getString("start")), minuteOf(times.getString("end")))
+            },
+            labels = o.getJSONObject("labels").toMap { obj, key -> obj.getString(key) },
+            colorHex = o.getJSONObject("colorHex").toMap { obj, key -> obj.getString(key) },
+        )
+
+        private fun minuteOf(text: String): Int {
+            val (hour, minute) = text.split(":").map { it.toInt() }
+            require(hour in 0..23 && minute in 0..59) { "bad time: $text" }
+            return hour * 60 + minute
+        }
+
+        private fun JSONArray.strings(): List<String> = (0 until length()).map { getString(it) }
+
+        private fun <T> JSONObject.toMap(read: (JSONObject, String) -> T): Map<String, T> =
+            keys().asSequence().map { it.toString() }.sorted().associateWith { read(this, it) }
+    }
+}

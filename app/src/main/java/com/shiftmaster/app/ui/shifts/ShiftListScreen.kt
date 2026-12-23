@@ -48,6 +48,7 @@ import com.shiftmaster.app.R
 import com.shiftmaster.app.data.ShiftType
 import com.shiftmaster.app.ui.ShiftMasterViewModel
 import com.shiftmaster.app.util.TimeUtils
+import com.shiftmaster.app.ui.components.labelRes
 
 /** Lista de tipos de turno configurados, con acceso a la edición y al borrado. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -175,8 +176,12 @@ private fun ShiftCard(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "${TimeUtils.formatMinuteOfDay(shift.startMinuteOfDay)}–" +
-                        "${TimeUtils.formatMinuteOfDay(shift.endMinuteOfDay)}",
+                    text = if (shift.isRest) {
+                        stringResource(shift.shiftCategory.labelRes)
+                    } else {
+                        "${TimeUtils.formatMinuteOfDay(shift.startMinuteOfDay)}–" +
+                            TimeUtils.formatMinuteOfDay(shift.endMinuteOfDay)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -186,7 +191,7 @@ private fun ShiftCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (shift.crossesMidnight) {
+                if (shift.crossesMidnight && !shift.isRest) {
                     Text(
                         text = stringResource(R.string.shifts_next_day),
                         style = MaterialTheme.typography.labelSmall,

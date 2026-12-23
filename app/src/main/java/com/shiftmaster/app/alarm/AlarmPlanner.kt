@@ -82,6 +82,7 @@ object AlarmPlanner {
         horizonDays: Int = HORIZON_DAYS,
         now: LocalDateTime = LocalDateTime.now(),
         limit: Int = MAX_ALARMS,
+        allow: (ShiftType, LocalDate) -> Boolean = { _, _ -> true },
     ): List<AlarmEvent> {
         val until = from.plusDays(horizonDays.toLong())
         val events = ArrayList<AlarmEvent>()
@@ -90,6 +91,7 @@ object AlarmPlanner {
             if (!producesAlarm(shift, assignment)) return@forEach
             val date = LocalDate.ofEpochDay(assignment.epochDay)
             if (date.isBefore(from) || date.isAfter(until)) return@forEach
+            if (!allow(shift, date)) return@forEach
             val trigger = triggerDateTime(date, shift, assignment)
             if (!trigger.isAfter(now.plusSeconds(1))) return@forEach
             events += AlarmEvent(
