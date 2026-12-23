@@ -58,7 +58,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /** 달력 아래 플로팅 "추가" 알약이 차지하는 높이. */
-internal val PILL_SPACE = 54.dp
+internal val PILL_SPACE = 46.dp
 internal val HolidayRed = Color(0xFFEF4444)
 internal val SaturdayBlue = Color(0xFF3B82F6)
 
@@ -116,8 +116,8 @@ internal fun MonthGrid(
     val laneHeight = sp(15)
     val weekdayHeight = sp(22)
 
-    // 남은 높이를 주 수로 나눠 한 달이 한 화면에 들어오게 한다. 플로팅 알약 자리는 비워 둔다.
-    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp, bottom = PILL_SPACE)) {
+    // 남은 높이를 주 수로 나눠 화면 끝까지 채운다. 플로팅 알약은 마지막 주 위에 겹쳐 뜬다.
+    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp)) {
     val fitted = (maxHeight - weekdayHeight) / weeks.size.coerceAtLeast(1)
     // 가로 화면처럼 아주 낮을 때만 최소 높이를 지키고 스크롤한다.
     val rowHeight = fitted.coerceAtLeast(headerHeight + laneHeight)
@@ -188,6 +188,8 @@ internal fun MonthGrid(
                 }
             }
         }
+        // 스크롤하는 낮은 화면에서는 끝까지 내렸을 때 알약이 마지막 주를 가리지 않게 한다.
+        if (rowHeight > fitted) Spacer(Modifier.height(PILL_SPACE))
     }
     }
 }
