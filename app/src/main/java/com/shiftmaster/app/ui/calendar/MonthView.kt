@@ -58,7 +58,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /** 달력 아래 플로팅 "추가" 알약이 차지하는 높이. */
-internal val PILL_SPACE = 48.dp
+internal val PILL_SPACE = 54.dp
 internal val HolidayRed = Color(0xFFEF4444)
 internal val SaturdayBlue = Color(0xFF3B82F6)
 

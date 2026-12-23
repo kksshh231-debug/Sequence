@@ -14,16 +14,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,14 +49,14 @@ import com.shiftmaster.app.BuildConfig
 import com.shiftmaster.app.R
 import com.shiftmaster.app.alarm.AlarmEvent
 import com.shiftmaster.app.ui.ShiftMasterViewModel
-import com.shiftmaster.app.ui.components.LabeledRow
 import com.shiftmaster.app.ui.calendar.CalendarDisplaySection
 import com.shiftmaster.app.ui.calendar.SystemCalendarSection
+import com.shiftmaster.app.ui.components.LabeledRow
 import com.shiftmaster.app.ui.components.SectionHeader
-import com.shiftmaster.app.ui.preset.PresetDialog
 import com.shiftmaster.app.ui.components.rememberExactAlarmAllowed
 import com.shiftmaster.app.ui.components.rememberNotificationAllowed
 import com.shiftmaster.app.ui.components.rememberNotificationPermissionRequester
+import com.shiftmaster.app.ui.preset.PresetDialog
 import com.shiftmaster.app.util.SystemSettings
 import com.shiftmaster.app.util.TimeUtils
 import java.text.DateFormat
@@ -63,7 +65,7 @@ import java.util.Date
 /** Ajustes de permisos, programación de alarmas, datos y acerca de. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: ShiftMasterViewModel) {
+fun SettingsScreen(viewModel: ShiftMasterViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val notificationsAllowed = rememberNotificationAllowed()
     val exactAlarmsAllowed = rememberExactAlarmAllowed()
@@ -78,7 +80,14 @@ fun SettingsScreen(viewModel: ShiftMasterViewModel) {
     val presetState by viewModel.presetStatus.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.settings_title)) })
+        TopAppBar(
+            title = { Text(stringResource(R.string.settings_title)) },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
+                }
+            },
+        )
 
         Column(
             modifier = Modifier

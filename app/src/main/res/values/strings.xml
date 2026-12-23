@@ -261,4 +261,13 @@
     <string name="syscal_delete_confirm">It is also deleted on synced devices and the web. A repeating event is deleted as a whole.</string>
     <string name="syscal_permission_needed">Calendar write permission is needed</string>
     <string name="action_edit_event">Edit</string>
+    <string name="header_menu">Menu</string>
+    <string name="drawer_year">Year</string>
+    <string name="drawer_month">Month</string>
+    <string name="drawer_week">Week</string>
+    <string name="drawer_personal">Personal events (Sequence)</string>
+    <string name="drawer_link">Link calendars</string>
+    <string name="drawer_this_month_total">This month: %1$s</string>
+    <string name="drawer_month_total">Month %1$d: %2$s</string>
+    <string name="action_back">Back</string>
 </resources>

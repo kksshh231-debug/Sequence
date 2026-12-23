@@ -25,8 +25,8 @@ android {
         applicationId = "com.sooma.sequence"
         minSdk = 26          // Android 8.0 Oreo
         targetSdk = 36       // Android 16 (requisito de Google Play para apps nuevas)
-        versionCode = 11
-        versionName = "0.5.5"
+        versionCode = 12
+        versionName = "0.6.0"
 
         vectorDrawables { useSupportLibrary = true }
         resourceConfigurations += listOf("en", "ko")

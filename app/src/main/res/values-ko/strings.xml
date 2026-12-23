@@ -261,4 +261,13 @@
     <string name="syscal_delete_confirm">계정과 동기화된 다른 기기·웹에서도 삭제됩니다. 반복 일정은 전체가 삭제될 수 있습니다.</string>
     <string name="syscal_permission_needed">캘린더 쓰기 권한이 필요합니다</string>
     <string name="action_edit_event">편집</string>
+    <string name="header_menu">메뉴</string>
+    <string name="drawer_year">년</string>
+    <string name="drawer_month">월</string>
+    <string name="drawer_week">주</string>
+    <string name="drawer_personal">개인 일정 (시퀀스)</string>
+    <string name="drawer_link">캘린더 연동하기</string>
+    <string name="drawer_this_month_total">이번 달 합계: %1$s</string>
+    <string name="drawer_month_total">%1$d월 합계: %2$s</string>
+    <string name="action_back">뒤로</string>
 </resources>

@@ -8,34 +8,23 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.WorkHistory
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.shiftmaster.app.R
@@ -87,14 +76,6 @@ object Route {
     fun editor(shiftId: Long): String = "$EDITOR/$shiftId"
 }
 
-private data class Tab(val route: String, val labelRes: Int, val icon: ImageVector)
-
-private val TABS = listOf(
-    Tab(Route.CALENDAR, R.string.nav_calendar, Icons.Filled.CalendarMonth),
-    Tab(Route.SHIFTS, R.string.nav_shifts, Icons.Filled.WorkHistory),
-    Tab(Route.SETTINGS, R.string.nav_settings, Icons.Filled.Settings),
-)
-
 @Composable
 private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
     val navController = rememberNavController()
@@ -104,10 +85,6 @@ private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
         viewModel.messages.collect { message -> snackbarHostState.showSnackbar(message) }
     }
 
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = TABS.any { it.route == currentRoute }
-
     val editor by viewModel.editor.collectAsStateWithLifecycle()
     val link by viewModel.calendarLink.collectAsStateWithLifecycle()
 
@@ -116,46 +93,30 @@ private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
         // 편집 화면이 덮고 있을 때는 뒤 화면을 화면 읽기에서도 감춘다.
         modifier = if (editor != null) Modifier.clearAndSetSemantics {} else Modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            if (showBottomBar) {
-                NavigationBar {
-                    TABS.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.labelRes)) },
-                        )
-                    }
-                }
-            }
-        },
     ) { innerPadding ->
         NavHost(
             navController = navController,
             startDestination = Route.CALENDAR,
-            modifier = Modifier.padding(innerPadding),
+            // 안쪽 화면이 시스템 바 여백을 한 번 더 넣지 않게 소비 처리한다.
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             composable(Route.CALENDAR) {
-                WeekCalendarScreen(viewModel = viewModel)
+                WeekCalendarScreen(
+                    viewModel = viewModel,
+                    onOpenShifts = { navController.navigate(Route.SHIFTS) { launchSingleTop = true } },
+                    onOpenSettings = { navController.navigate(Route.SETTINGS) { launchSingleTop = true } },
+                )
             }
             composable(Route.SHIFTS) {
                 ShiftListScreen(
                     viewModel = viewModel,
+                    onBack = { navController.popBackStack(Route.CALENDAR, false) },
                     onNewShift = { navController.navigate(Route.editor(0L)) },
                     onEditShift = { shiftId -> navController.navigate(Route.editor(shiftId)) },
                 )
             }
             composable(Route.SETTINGS) {
-                SettingsScreen(viewModel = viewModel)
+                SettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack(Route.CALENDAR, false) })
             }
             composable(
                 route = "${Route.EDITOR}/{shiftId}",
@@ -170,7 +131,7 @@ private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
         }
     }
 
-    // Scaffold 바깥이라 하단 탭까지 덮고, 인셋은 편집 화면이 직접 적용한다.
+    // Scaffold 바깥이라 화면 전체를 덮고, 인셋은 편집 화면이 직접 적용한다.
     editor?.let { state ->
         key(state.event, state.systemEventId) {
             EventEditor(

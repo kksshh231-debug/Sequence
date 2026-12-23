@@ -355,6 +355,8 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         val isNew = state.systemEventId == null && state.event.id == 0L
         if (calendarId == null) {
             if (isNew) app.settings.lastCalendarId = null
+            // 숨긴 상태로 저장하면 사라진 것처럼 보인다.
+            setShowPersonalEvents(true)
             savePersonalEvent(form)
             closeEditor()
             return
@@ -393,6 +395,24 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun refreshSystemEvents() = refreshCalendars()
+
+    private val _showPersonal = MutableStateFlow(app.settings.showPersonalEvents)
+    val showPersonalEvents: StateFlow<Boolean> = _showPersonal.asStateFlow()
+
+    fun setShowPersonalEvents(show: Boolean) {
+        app.settings.showPersonalEvents = show
+        _showPersonal.value = show
+    }
+
+    /** 서랍의 체크. 연동이 꺼져 있었다면 켜고 고른 캘린더만 보인다. */
+    fun showSystemCalendar(id: Long, show: Boolean) {
+        if (_calendarLink.value.enabled) {
+            selectCalendar(id, show)
+        } else if (show) {
+            app.settings.systemCalendarIds = setOf(id)
+            setCalendarEnabled(true)
+        }
+    }
 
     fun deleteEditor() {
         val state = _editor.value ?: return

@@ -91,6 +91,12 @@ class AppSettings(context: Context) {
             prefs.edit().putLong("last_calendar", value ?: -1L).apply()
         }
 
+    var showPersonalEvents: Boolean
+        get() = prefs.getBoolean("show_personal", true)
+        set(value) {
+            prefs.edit().putBoolean("show_personal", value).apply()
+        }
+
     var systemCalendarEnabled: Boolean
         get() = prefs.getBoolean("syscal_enabled", false)
         set(value) {

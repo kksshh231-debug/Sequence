@@ -1,5 +1,6 @@
 package com.shiftmaster.app.ui.calendar
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,10 +12,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,24 +35,29 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,12 +68,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shiftmaster.app.R
-import androidx.compose.ui.graphics.toArgb
-import com.shiftmaster.app.calendar.holidayItems
-import com.shiftmaster.app.calendar.expandEvents
-import com.shiftmaster.app.calendar.ItemKind
-import com.shiftmaster.app.calendar.CalendarItem
 import com.shiftmaster.app.alarm.AlarmPlanner
+import com.shiftmaster.app.calendar.CalendarItem
+import com.shiftmaster.app.calendar.ItemKind
+import com.shiftmaster.app.calendar.expandEvents
+import com.shiftmaster.app.calendar.holidayItems
 import com.shiftmaster.app.data.PersonalEvent
 import com.shiftmaster.app.data.ShiftAssignment
 import com.shiftmaster.app.data.ShiftType
@@ -82,6 +88,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 /**
  * Calendario interactivo con dos modos de vista:
@@ -94,17 +101,34 @@ import java.time.ZoneId
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Modifier) {
+fun WeekCalendarScreen(
+    viewModel: ShiftMasterViewModel,
+    onOpenShifts: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val showPersonal by viewModel.showPersonalEvents.collectAsStateWithLifecycle()
+    /** 서랍을 닫고 이어서 실행한다. */
+    fun fromDrawer(action: () -> Unit) {
+        scope.launch {
+            drawerState.close()
+            action()
+        }
+    }
+    BackHandler(enabled = drawerState.isOpen) { fromDrawer {} }
     val weekStart by viewModel.weekStart.collectAsStateWithLifecycle()
     val currentMonth by viewModel.currentMonth.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
     val shiftTypes by viewModel.shiftTypes.collectAsStateWithLifecycle()
     val assignments by viewModel.visibleAssignments.collectAsStateWithLifecycle()
-    val events by viewModel.visibleEvents.collectAsStateWithLifecycle()
+    val storedEvents by viewModel.visibleEvents.collectAsStateWithLifecycle()
     val systemEvents by viewModel.systemEvents.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchHits by viewModel.searchHits.collectAsStateWithLifecycle()
     val prefs by viewModel.calendarPrefs.collectAsStateWithLifecycle()
+    val events = if (showPersonal) storedEvents else emptyList()
     var showSearch by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         viewModel.refreshCalendars()
@@ -208,7 +232,46 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
         pickedDay = date.toEpochDay()
     }
 
-    Box(modifier.fillMaxSize()) {
+    val onMove: (Long) -> Unit = { step ->
+        when (viewMode) {
+            CalendarViewMode.WEEK -> viewModel.moveWeek(step)
+            CalendarViewMode.MONTH -> viewModel.moveMonth(step)
+            CalendarViewMode.YEAR -> viewModel.moveYear(step)
+        }
+    }
+    val duration = TimeUtils.formatDuration(periodMinutes)
+    val total = when {
+        viewMode == CalendarViewMode.WEEK -> stringResource(R.string.calendar_hours_total, duration)
+        viewMode == CalendarViewMode.YEAR -> stringResource(R.string.calendar_year_hours_total, duration)
+        currentMonth == YearMonth.now() -> stringResource(R.string.drawer_this_month_total, duration)
+        else -> stringResource(R.string.drawer_month_total, currentMonth.monthValue, duration)
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        // 좌우 밀기는 달 이동에 쓰므로, 서랍은 열려 있을 때만 끌어서 닫는다.
+        gesturesEnabled = drawerState.isOpen,
+        modifier = modifier,
+        drawerContent = {
+            CalendarDrawer(
+                total = total,
+                viewMode = viewMode,
+                onViewMode = { fromDrawer { viewModel.setViewMode(it) } },
+                onSettings = { fromDrawer(onOpenSettings) },
+                onShifts = { fromDrawer(onOpenShifts) },
+                onPresets = { fromDrawer { showPresets = true } },
+                showPersonal = showPersonal,
+                onShowPersonal = viewModel::setShowPersonalEvents,
+                link = calendarLink,
+                onToggleCalendar = viewModel::showSystemCalendar,
+                onPermissionResult = { granted ->
+                    // 거부되면 안내와 앱 설정 버튼이 있는 설정 화면으로 보낸다.
+                    if (granted) viewModel.setCalendarEnabled(true) else fromDrawer(onOpenSettings)
+                },
+            )
+        },
+    ) {
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         val mode = viewMode
         CalendarHeader(
@@ -238,20 +301,8 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                     CalendarViewMode.YEAR -> R.string.calendar_next_year
                 },
             ),
-            onPrevious = {
-                when (mode) {
-                    CalendarViewMode.WEEK -> viewModel.moveWeek(-1)
-                    CalendarViewMode.MONTH -> viewModel.moveMonth(-1)
-                    CalendarViewMode.YEAR -> viewModel.moveYear(-1)
-                }
-            },
-            onNext = {
-                when (mode) {
-                    CalendarViewMode.WEEK -> viewModel.moveWeek(1)
-                    CalendarViewMode.MONTH -> viewModel.moveMonth(1)
-                    CalendarViewMode.YEAR -> viewModel.moveYear(1)
-                }
-            },
+            onMenu = { scope.launch { drawerState.open() } },
+            onMove = onMove,
             onPickMonth = { viewModel.goToDate(it.atDay(1)) },
             onSearch = {
                 viewModel.openSearch()
@@ -266,20 +317,6 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 pickedDay = LocalDate.now().toEpochDay()
                 viewModel.goToToday()
             },
-            onPresets = { showPresets = true },
-        )
-        ViewModeRow(
-            viewMode = mode,
-            onViewModeChange = viewModel::setViewMode,
-            total = TimeUtils.formatDuration(periodMinutes),
-            totalDescription = stringResource(
-                when (mode) {
-                    CalendarViewMode.WEEK -> R.string.calendar_hours_total
-                    CalendarViewMode.MONTH -> R.string.calendar_month_hours_total
-                    CalendarViewMode.YEAR -> R.string.calendar_year_hours_total
-                },
-                TimeUtils.formatDuration(periodMinutes),
-            ),
         )
 
         if (!exactAlarmsAllowed) {
@@ -303,54 +340,56 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             }
         }
 
-        when {
-            viewMode == CalendarViewMode.YEAR -> YearGrid(
-                year = currentMonth.year,
-                assignmentsByDay = assignmentsByDay,
-                shiftsById = shiftsById,
-                holidayName = viewModel::holidayName,
-                firstDay = prefs.firstDay,
-                onMonthClick = viewModel::openMonth,
-            )
-            // 월 보기는 근무가 없어도 날짜를 눌러 개인 일정을 넣을 수 있어야 한다.
-            viewMode == CalendarViewMode.MONTH -> MonthGrid(
-                dates = monthDates,
-                month = currentMonth,
-                prefs = prefs,
-                selected = selected,
-                assignmentsByDay = assignmentsByDay,
-                items = monthItems,
-                shiftsById = shiftsById,
-                paintShiftId = if (painting) paintShiftId else null,
-                onDayClick = onDayClick,
-            )
-            shiftTypes.isEmpty() && entriesByDay.isEmpty() -> EmptyState(onChoosePreset = { showPresets = true })
-            else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val wideLayout = maxWidth >= 720.dp
-                if (wideLayout) {
-                    WideWeekGrid(
-                        entriesByDay = entriesByDay,
-                        holidayName = viewModel::holidayName,
-                        alarmAllowed = viewModel::alarmAllowed,
-                        weekDates = weekDates,
-                        assignmentsByDay = assignmentsByDay,
-                        shiftsById = shiftsById,
-                        onAddToDay = { sheetDate = it },
-                        onOpenAssignment = { editingAssignment = it },
-                        onDayClick = onDayClick,
-                    )
-                } else {
-                    CompactWeekList(
-                        entriesByDay = entriesByDay,
-                        holidayName = viewModel::holidayName,
-                        alarmAllowed = viewModel::alarmAllowed,
-                        weekDates = weekDates,
-                        assignmentsByDay = assignmentsByDay,
-                        shiftsById = shiftsById,
-                        onAddToDay = { sheetDate = it },
-                        onOpenAssignment = { editingAssignment = it },
-                        onDayClick = onDayClick,
-                    )
+        Box(Modifier.fillMaxSize().swipePeriod(onMove)) {
+            when {
+                viewMode == CalendarViewMode.YEAR -> YearGrid(
+                    year = currentMonth.year,
+                    assignmentsByDay = assignmentsByDay,
+                    shiftsById = shiftsById,
+                    holidayName = viewModel::holidayName,
+                    firstDay = prefs.firstDay,
+                    onMonthClick = viewModel::openMonth,
+                )
+                // 월 보기는 근무가 없어도 날짜를 눌러 개인 일정을 넣을 수 있어야 한다.
+                viewMode == CalendarViewMode.MONTH -> MonthGrid(
+                    dates = monthDates,
+                    month = currentMonth,
+                    prefs = prefs,
+                    selected = selected,
+                    assignmentsByDay = assignmentsByDay,
+                    items = monthItems,
+                    shiftsById = shiftsById,
+                    paintShiftId = if (painting) paintShiftId else null,
+                    onDayClick = onDayClick,
+                )
+                shiftTypes.isEmpty() && entriesByDay.isEmpty() -> EmptyState(onChoosePreset = { showPresets = true })
+                else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val wideLayout = maxWidth >= 720.dp
+                    if (wideLayout) {
+                        WideWeekGrid(
+                            entriesByDay = entriesByDay,
+                            holidayName = viewModel::holidayName,
+                            alarmAllowed = viewModel::alarmAllowed,
+                            weekDates = weekDates,
+                            assignmentsByDay = assignmentsByDay,
+                            shiftsById = shiftsById,
+                            onAddToDay = { sheetDate = it },
+                            onOpenAssignment = { editingAssignment = it },
+                            onDayClick = onDayClick,
+                        )
+                    } else {
+                        CompactWeekList(
+                            entriesByDay = entriesByDay,
+                            holidayName = viewModel::holidayName,
+                            alarmAllowed = viewModel::alarmAllowed,
+                            weekDates = weekDates,
+                            assignmentsByDay = assignmentsByDay,
+                            shiftsById = shiftsById,
+                            onAddToDay = { sheetDate = it },
+                            onOpenAssignment = { editingAssignment = it },
+                            onDayClick = onDayClick,
+                        )
+                    }
                 }
             }
         }
@@ -362,7 +401,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
             shadowElevation = 4.dp,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp),
         ) {
             Text(
                 text = stringResource(R.string.event_add_on, selected.monthValue, selected.dayOfMonth),
@@ -370,6 +409,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
+    }
     }
     }
 

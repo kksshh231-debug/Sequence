@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Alarm
@@ -47,14 +48,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shiftmaster.app.R
 import com.shiftmaster.app.data.ShiftType
 import com.shiftmaster.app.ui.ShiftMasterViewModel
-import com.shiftmaster.app.util.TimeUtils
 import com.shiftmaster.app.ui.components.labelRes
+import com.shiftmaster.app.util.TimeUtils
 
 /** Lista de tipos de turno configurados, con acceso a la edición y al borrado. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShiftListScreen(
     viewModel: ShiftMasterViewModel,
+    onBack: () -> Unit,
     onNewShift: () -> Unit,
     onEditShift: (Long) -> Unit,
 ) {
@@ -68,7 +70,14 @@ fun ShiftListScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(stringResource(R.string.shifts_title)) })
+            TopAppBar(
+                title = { Text(stringResource(R.string.shifts_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
+                    }
+                },
+            )
 
             if (shiftTypes.isEmpty()) {
                 Box(
