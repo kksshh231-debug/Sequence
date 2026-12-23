@@ -176,7 +176,8 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             else -> weekStart
         }
     }
-    val editorEvent by viewModel.editorEvent.collectAsStateWithLifecycle()
+    val editor by viewModel.editor.collectAsStateWithLifecycle()
+    val calendarLink by viewModel.calendarLink.collectAsStateWithLifecycle()
 
     val periodMinutes = remember(visibleDates, assignments, shiftsById, viewMode, currentMonth) {
         visibleDates.sumOf { date ->
@@ -407,7 +408,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     }
 
     // 시트는 별도 창이라 편집 화면을 가린다. 편집하는 동안 감췄다가 닫으면 다시 보인다.
-    sheetDate?.takeIf { editorEvent == null }?.let { date ->
+    sheetDate?.takeIf { editor == null }?.let { date ->
         AssignmentSheet(
             date = date,
             shiftTypes = shiftTypes,
@@ -416,6 +417,9 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             events = expandEvents(events, date, date).map { it.event },
             externalEvents = systemEvents[date.toEpochDay()].orEmpty(),
             onEditEvent = viewModel::openEditor,
+            writableCalendarIds = calendarLink.calendars.filter { it.writable && !it.isShiftCalendar }.map { it.id }.toSet(),
+            onEditExternal = viewModel::openSystemEditor,
+            onDeleteExternal = viewModel::deleteSystemEvent,
             onDismiss = { sheetDate = null },
             onAdd = { shiftTypeId, repeatWeekly ->
                 viewModel.assignShift(date, shiftTypeId, repeatWeekly)

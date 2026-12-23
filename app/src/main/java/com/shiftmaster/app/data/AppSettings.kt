@@ -84,6 +84,13 @@ class AppSettings(context: Context) {
             prefs.edit().putStringSet("reminder_ids", value.map { it.toString() }.toSet()).apply()
         }
 
+    /** 새 일정을 마지막으로 저장한 캘린더. `null`이면 개인 일정. */
+    var lastCalendarId: Long?
+        get() = prefs.getLong("last_calendar", -1L).takeIf { it >= 0 }
+        set(value) {
+            prefs.edit().putLong("last_calendar", value ?: -1L).apply()
+        }
+
     var systemCalendarEnabled: Boolean
         get() = prefs.getBoolean("syscal_enabled", false)
         set(value) {

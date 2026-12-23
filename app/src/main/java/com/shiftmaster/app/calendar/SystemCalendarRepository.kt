@@ -10,12 +10,13 @@ import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
+import android.provider.CalendarContract.Reminders
 import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * CalendarContract 접근. 읽기는 원본을 건드리지 않으며, 쓰기는 [copyShifts]뿐이고
- * 지우는 대상은 이 앱이 표시를 남긴 일정으로 한정한다.
+ * CalendarContract 접근. 읽기는 원본을 건드리지 않는다. 쓰기는 사용자가 고른 일정 한 건
+ * (추가·수정·삭제)과 교대근무 복사([copyShifts])뿐이다.
  * 호출 전에 권한을 확인하고 백그라운드에서 실행한다.
  */
 class SystemCalendarRepository(private val resolver: ContentResolver, private val packageName: String) {
@@ -71,6 +72,111 @@ class SystemCalendarRepository(private val resolver: ContentResolver, private va
             color = opaque(c.getInt(8)),
             calendarName = c.getString(9).orEmpty(),
         )
+    }
+
+    /** 편집 화면에 불러온 기존 일정. [isException]은 반복 일정에서 하루만 따로 고친 것. */
+    data class StoredEvent(val calendarId: Long, val draft: SystemEventDraft, val isException: Boolean)
+
+    /** 직접 일정을 넣을 수 있는 캘린더(읽기 전용 공휴일·구독과 교대근무 복사본 제외). */
+    fun writableCalendars(calendars: List<DeviceCalendar> = queryCalendars()): List<DeviceCalendar> =
+        calendars.filter { it.writable && !it.isShiftCalendar }
+
+    /** 일정과 알림. 없거나 읽지 못하면 `null`. */
+    fun loadEvent(eventId: Long): StoredEvent? = runCatching {
+        val reminder = rows(
+            Reminders.CONTENT_URI,
+            arrayOf(Reminders.MINUTES),
+            "${Reminders.EVENT_ID} = ?",
+            arrayOf(eventId.toString()),
+        ) { it.getInt(0) }.filter { it >= 0 }.minOrNull()
+        rows(
+            Events.CONTENT_URI,
+            EVENT_COLUMNS,
+            "${Events._ID} = ? AND ${Events.DELETED} = 0",
+            arrayOf(eventId.toString()),
+        ) { c ->
+            val start = c.getLong(2)
+            val allDay = c.getInt(5) == 1
+            val end = if (c.isNull(3)) start + (durationMillis(c.getString(4)) ?: 0L) else c.getLong(3)
+            val draft = draftTimes(start, end, allDay).copy(
+                title = c.getString(1).orEmpty(),
+                location = c.getString(7),
+                description = c.getString(8),
+                rrule = c.getString(6)?.ifBlank { null },
+                reminderMinutes = reminder,
+            )
+            StoredEvent(c.getLong(0), draft, !c.isNull(9) || !c.isNull(10))
+        }.firstOrNull()
+    }.getOrNull()
+
+    /** 새 일정의 id. 권한이 없거나 실패하면 `null`. */
+    fun insertEvent(calendarId: Long, event: SystemEventDraft): Long? {
+        val id = runCatching {
+            val values = ContentValues().apply {
+                put(Events.CALENDAR_ID, calendarId)
+                put(Events.TITLE, event.title)
+                put(Events.EVENT_LOCATION, event.location)
+                put(Events.DESCRIPTION, event.description)
+                putTiming(event)
+            }
+            ContentUris.parseId(requireNotNull(resolver.insert(Events.CONTENT_URI, values)))
+        }.getOrNull() ?: return null
+        // 일정은 이미 들어갔으므로 알림만 실패하면 성공으로 둔다(다시 저장하면 중복된다).
+        runCatching { insertReminder(id, event.reminderMinutes) }
+        return id
+    }
+
+    /** 바뀐 칸만 고친다. 알림을 바꿨으면 기존 알림을 모두 새것으로 교체한다. */
+    fun updateEvent(eventId: Long, calendarId: Long, event: SystemEventDraft): Boolean = runCatching {
+        val current = loadEvent(eventId)?.takeIf { it.calendarId == calendarId } ?: return false
+        val plan = planUpdate(current.draft, event) ?: return false
+        val values = ContentValues().apply {
+            if (plan.title) put(Events.TITLE, event.title)
+            if (plan.location) put(Events.EVENT_LOCATION, event.location)
+            if (plan.description) put(Events.DESCRIPTION, event.description)
+            plan.timing?.let { putTiming(it) }
+        }
+        if (values.size() > 0) {
+            val uri = ContentUris.withAppendedId(Events.CONTENT_URI, eventId)
+            if (resolver.update(uri, values, null, null) == 0) return false
+        }
+        if (plan.reminders) {
+            resolver.delete(Reminders.CONTENT_URI, "${Reminders.EVENT_ID} = ?", arrayOf(eventId.toString()))
+            insertReminder(eventId, event.reminderMinutes)
+        }
+        true
+    }.getOrDefault(false)
+
+    /** 반복 일정은 전체를 지운다. 하루만 따로 고친 일정은 그 회차만 취소 처리한다. */
+    fun deleteEvent(eventId: Long): Boolean = runCatching {
+        val current = loadEvent(eventId) ?: return false
+        val uri = ContentUris.withAppendedId(Events.CONTENT_URI, eventId)
+        if (current.isException) {
+            val values = ContentValues().apply { put(Events.STATUS, Events.STATUS_CANCELED) }
+            resolver.update(uri, values, null, null) > 0
+        } else {
+            resolver.delete(uri, null, null) > 0
+        }
+    }.getOrDefault(false)
+
+    private fun ContentValues.putTiming(event: SystemEventDraft) {
+        val timing = event.timing()
+        put(Events.DTSTART, timing.start)
+        put(Events.DTEND, timing.end)
+        put(Events.DURATION, timing.duration)
+        put(Events.ALL_DAY, if (timing.allDay) 1 else 0)
+        put(Events.EVENT_TIMEZONE, timing.timeZone)
+        put(Events.RRULE, event.rrule)
+    }
+
+    private fun insertReminder(eventId: Long, minutes: Int?) {
+        if (minutes == null) return
+        val values = ContentValues().apply {
+            put(Reminders.EVENT_ID, eventId)
+            put(Reminders.MINUTES, minutes)
+            put(Reminders.METHOD, Reminders.METHOD_ALERT)
+        }
+        requireNotNull(resolver.insert(Reminders.CONTENT_URI, values))
     }
 
     /** "시퀀스 교대근무" 로컬 캘린더의 id. 없으면 만든다. */
@@ -161,6 +267,11 @@ class SystemCalendarRepository(private val resolver: ContentResolver, private va
 
     companion object {
         private const val TAG_PREFIX = "sequence://shift/"
+
+        private val EVENT_COLUMNS = arrayOf(
+            Events.CALENDAR_ID, Events.TITLE, Events.DTSTART, Events.DTEND, Events.DURATION, Events.ALL_DAY,
+            Events.RRULE, Events.EVENT_LOCATION, Events.DESCRIPTION, Events.ORIGINAL_ID, Events.ORIGINAL_SYNC_ID,
+        )
 
         private val CALENDAR_COLUMNS = arrayOf(
             Calendars._ID, Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE, Calendars.CALENDAR_DISPLAY_NAME,

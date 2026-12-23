@@ -91,7 +91,12 @@ fun AssignmentSheet(
     events: List<PersonalEvent>,
     onEditEvent: (PersonalEvent) -> Unit,
     externalEvents: List<SystemEvent>,
+    writableCalendarIds: Set<Long>,
+    onEditExternal: (Long) -> Unit,
+    onDeleteExternal: (Long) -> Unit,
 ) {
+    var confirmExternal by remember { mutableStateOf<Long?>(null) }
+    val withWrite = rememberCalendarWriteGate()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var repeatWeekly by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf<ShiftAssignment?>(null) }
@@ -138,7 +143,13 @@ fun AssignmentSheet(
             if (externalEvents.isNotEmpty()) {
                 SectionHeader(stringResource(R.string.syscal_events))
                 externalEvents.forEach { event ->
-                    ExternalEventCard(event, date)
+                    val writable = event.calendarId in writableCalendarIds
+                    ExternalEventCard(
+                        event = event,
+                        date = date,
+                        onEdit = { onEditExternal(event.eventId) }.takeIf { writable },
+                        onDelete = { confirmExternal = event.eventId }.takeIf { writable },
+                    )
                     Spacer(Modifier.height(6.dp))
                 }
                 Spacer(Modifier.height(8.dp))
@@ -173,6 +184,16 @@ fun AssignmentSheet(
                 }
             }
         }
+    }
+
+    confirmExternal?.let { eventId ->
+        DeleteSystemEventDialog(
+            onDismiss = { confirmExternal = null },
+            onConfirm = {
+                confirmExternal = null
+                withWrite { onDeleteExternal(eventId) }
+            },
+        )
     }
 
     confirmRemove?.let { target ->
@@ -549,9 +570,9 @@ internal fun EventColorPicker(selected: String, onSelect: (String) -> Unit) {
     }
 }
 
-/** 외부 캘린더 일정. 읽기 전용이라 수정·삭제 버튼이 없다. */
+/** 외부 캘린더 일정. 읽기 전용 캘린더면 [onEdit]·[onDelete]가 `null`이라 버튼이 없다. */
 @Composable
-private fun ExternalEventCard(event: SystemEvent, date: LocalDate) {
+private fun ExternalEventCard(event: SystemEvent, date: LocalDate, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?) {
     val (start, end) = event.minutesOn(date, ZoneId.systemDefault())
     val time = if (start == null && end == null) {
         stringResource(R.string.syscal_all_day)
@@ -571,7 +592,7 @@ private fun ExternalEventCard(event: SystemEvent, date: LocalDate) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(Color(event.color), CircleShape))
             Spacer(Modifier.width(10.dp))
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(event.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 listOfNotNull("$time · ${event.calendarName}", event.location, memo?.ifEmpty { null }).forEach {
                     Text(
@@ -580,6 +601,14 @@ private fun ExternalEventCard(event: SystemEvent, date: LocalDate) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 4,
                     )
+                }
+                if (onEdit != null && onDelete != null) {
+                    Row {
+                        TextButton(onClick = onEdit) { Text(stringResource(R.string.action_edit_event)) }
+                        TextButton(onClick = onDelete) {
+                            Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 }
             }
         }

@@ -1,7 +1,7 @@
 package com.shiftmaster.app.ui
 
-import android.app.Application
 import android.Manifest
+import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,16 +9,26 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.shiftmaster.app.R
 import com.shiftmaster.app.ShiftMasterApplication
+import com.shiftmaster.app.alarm.AlarmEvent
+import com.shiftmaster.app.alarm.AlarmPlanner
 import com.shiftmaster.app.alarm.AlarmPolicy
 import com.shiftmaster.app.calendar.DeviceCalendar
+import com.shiftmaster.app.calendar.RepeatRule
 import com.shiftmaster.app.calendar.SearchHit
 import com.shiftmaster.app.calendar.SystemEvent
+import com.shiftmaster.app.calendar.SystemEventDraft
 import com.shiftmaster.app.calendar.copyEntry
 import com.shiftmaster.app.calendar.defaultSelection
 import com.shiftmaster.app.calendar.groupByDay
+import com.shiftmaster.app.calendar.planUpdate
+import com.shiftmaster.app.calendar.repeatOf
 import com.shiftmaster.app.calendar.searchEvents
+import com.shiftmaster.app.calendar.toRRule
 import com.shiftmaster.app.data.AppliedPreset
 import com.shiftmaster.app.data.PersonalEvent
+import com.shiftmaster.app.data.ShiftAssignment
+import com.shiftmaster.app.data.ShiftType
+import com.shiftmaster.app.data.WeeklyPattern
 import com.shiftmaster.app.export.IcsEvent
 import com.shiftmaster.app.export.IcsExporter
 import com.shiftmaster.app.export.IcsShare
@@ -26,12 +36,13 @@ import com.shiftmaster.app.shift.PresetException
 import com.shiftmaster.app.shift.ShiftCategory
 import com.shiftmaster.app.shift.ShiftPreset
 import com.shiftmaster.app.ui.components.labelRes
-import com.shiftmaster.app.alarm.AlarmEvent
-import com.shiftmaster.app.alarm.AlarmPlanner
-import com.shiftmaster.app.data.ShiftAssignment
-import com.shiftmaster.app.data.ShiftType
-import com.shiftmaster.app.data.WeeklyPattern
 import com.shiftmaster.app.util.TimeUtils
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,12 +59,6 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.DayOfWeek
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.YearMonth
-import java.time.ZoneId
 
 /** Modo de visualización del calendario: por semanas o por meses. */
 enum class CalendarViewMode { WEEK, MONTH, YEAR }
@@ -76,6 +81,16 @@ data class CalendarPrefs(
 ) {
     val firstDay: DayOfWeek get() = if (weekStartsMonday) DayOfWeek.MONDAY else DayOfWeek.SUNDAY
 }
+
+/** 일정 편집 화면의 상태. [calendarId]가 `null`이면 개인 일정. */
+data class EditorState(
+    val event: PersonalEvent,
+    val calendarId: Long? = null,
+    val systemEventId: Long? = null,
+    val originalRRule: String? = null,
+    val busy: Boolean = false,
+    val error: String? = null,
+)
 
 /** 프리셋 동기화·가져오기의 진행 상태와 결과 문구. */
 data class PresetStatus(val busy: Boolean = false, val message: String? = null, val isError: Boolean = false)
@@ -288,16 +303,131 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         if (_viewMode.value == CalendarViewMode.YEAR) _viewMode.value = CalendarViewMode.MONTH
     }
 
-    /** 편집 화면에 열린 일정(새 일정은 id 0). 화면 최상위에서 덮어 그리려고 여기 둔다. */
-    private val _editorEvent = MutableStateFlow<PersonalEvent?>(null)
-    val editorEvent: StateFlow<PersonalEvent?> = _editorEvent.asStateFlow()
+    // ------------------------------------------------------------- 일정 편집
 
+    /** 편집 화면. 화면 최상위에서 덮어 그리려고 여기 둔다. */
+    private val _editor = MutableStateFlow<EditorState?>(null)
+    val editor: StateFlow<EditorState?> = _editor.asStateFlow()
+
+    /** 개인 일정(새 일정은 id 0)을 연다. 새 일정은 마지막에 쓴 캘린더를 고른 채 시작한다. */
     fun openEditor(event: PersonalEvent) {
-        _editorEvent.value = event
+        val remembered = app.settings.lastCalendarId.takeIf { id ->
+            event.id == 0L && app.systemCalendar.writableCalendars(_calendarLink.value.calendars).any { it.id == id }
+        }
+        _editor.value = EditorState(event, calendarId = remembered)
+    }
+
+    /** 시스템 캘린더의 기존 일정을 연다. 반복 일정은 첫 회차의 날짜가 보인다. */
+    fun openSystemEditor(eventId: Long) {
+        viewModelScope.launch {
+            val stored = withContext(Dispatchers.IO) { app.systemCalendar.loadEvent(eventId) }
+            if (stored == null) {
+                _messages.emit(app.getString(R.string.syscal_load_failed))
+                return@launch
+            }
+            val draft = stored.draft
+            _editor.value = EditorState(
+                event = PersonalEvent(
+                    epochDay = draft.startDate.toEpochDay(),
+                    title = draft.title,
+                    startMinuteOfDay = draft.startMinute,
+                    endMinuteOfDay = draft.endMinute,
+                    memo = draft.description,
+                    endEpochDay = draft.endDate.toEpochDay().takeIf { draft.endDate > draft.startDate },
+                    location = draft.location,
+                    reminderMinutes = draft.reminderMinutes,
+                    repeatRule = repeatOf(draft.rrule)?.name,
+                ),
+                calendarId = stored.calendarId,
+                systemEventId = eventId,
+                originalRRule = draft.rrule,
+            )
+        }
     }
 
     fun closeEditor() {
-        _editorEvent.value = null
+        _editor.value = null
+    }
+
+    fun saveEditor(form: PersonalEvent, calendarId: Long?) {
+        val state = _editor.value ?: return
+        if (state.busy) return
+        val isNew = state.systemEventId == null && state.event.id == 0L
+        if (calendarId == null) {
+            if (isNew) app.settings.lastCalendarId = null
+            savePersonalEvent(form)
+            closeEditor()
+            return
+        }
+        _editor.value = state.copy(busy = true, error = null)
+        viewModelScope.launch {
+            val draft = form.toDraft(state.originalRRule)
+            val error = withContext(Dispatchers.IO) {
+                val id = state.systemEventId
+                when {
+                    id == null -> R.string.syscal_save_failed.takeIf {
+                        app.systemCalendar.insertEvent(calendarId, draft) == null
+                    }
+                    app.systemCalendar.updateEvent(id, calendarId, draft) -> null
+                    app.systemCalendar.loadEvent(id)?.let { planUpdate(it.draft, draft) == null } == true ->
+                        R.string.syscal_complex_repeat
+                    else -> R.string.syscal_save_failed
+                }
+            }
+            if (error != null) {
+                _editor.value = _editor.value?.copy(busy = false, error = app.getString(error))
+                return@launch
+            }
+            if (isNew) app.settings.lastCalendarId = calendarId
+            showCalendar(calendarId)
+            closeEditor()
+        }
+    }
+
+    /** 저장한 일정이 달력에 보이도록 연동을 켜고 그 캘린더를 선택한다. */
+    private fun showCalendar(calendarId: Long) {
+        val selected = app.settings.systemCalendarIds ?: defaultSelection(_calendarLink.value.calendars)
+        app.settings.systemCalendarIds = selected + calendarId
+        app.settings.systemCalendarEnabled = true
+        refreshSystemEvents()
+    }
+
+    fun refreshSystemEvents() = refreshCalendars()
+
+    fun deleteEditor() {
+        val state = _editor.value ?: return
+        val systemId = state.systemEventId
+        if (systemId != null) {
+            deleteSystemEvent(systemId)
+        } else if (state.event.id != 0L) {
+            deletePersonalEvent(state.event.id)
+        }
+        closeEditor()
+    }
+
+    /** 확인은 화면에서 받는다. */
+    fun deleteSystemEvent(eventId: Long) {
+        viewModelScope.launch {
+            val done = withContext(Dispatchers.IO) { app.systemCalendar.deleteEvent(eventId) }
+            if (!done) _messages.emit(app.getString(R.string.syscal_delete_failed))
+            refreshSystemEvents()
+        }
+    }
+
+    private fun PersonalEvent.toDraft(originalRRule: String?): SystemEventDraft {
+        val chosen = RepeatRule.of(repeatRule)
+        return SystemEventDraft(
+            title = title.trim(),
+            startDate = LocalDate.ofEpochDay(epochDay),
+            endDate = LocalDate.ofEpochDay(endEpochDay ?: epochDay),
+            startMinute = startMinuteOfDay,
+            endMinute = endMinuteOfDay,
+            location = location?.trim()?.ifEmpty { null },
+            description = memo?.ifBlank { null },
+            // 반복을 바꾸지 않았으면 횟수·요일 같은 원래 조건을 유지한다.
+            rrule = if (chosen == repeatOf(originalRRule)) originalRRule else chosen?.toRRule(),
+            reminderMinutes = reminderMinutes,
+        )
     }
 
     fun savePersonalEvent(event: PersonalEvent) {

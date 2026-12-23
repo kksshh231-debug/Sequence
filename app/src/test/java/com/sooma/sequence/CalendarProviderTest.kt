@@ -12,9 +12,12 @@ import android.provider.CalendarContract
 import android.provider.CalendarContract.Events
 import androidx.test.core.app.ApplicationProvider
 import com.shiftmaster.app.calendar.SystemCalendarRepository
+import com.shiftmaster.app.calendar.SystemEventDraft
 import com.shiftmaster.app.calendar.copyEntry
 import com.shiftmaster.app.export.IcsEvent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,30 +27,49 @@ import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Events 표만 흉내 내는 제공자. 조건문은 실제 SQLite가 처리한다. */
+/** Events·Reminders 표만 흉내 내는 제공자. 조건문은 실제 SQLite가 처리한다. */
 class FakeCalendarProvider : ContentProvider() {
     lateinit var db: SQLiteDatabase
+    var denied = false
 
     override fun onCreate(): Boolean {
         db = SQLiteDatabase.create(null)
         db.execSQL(
             "CREATE TABLE events (_id INTEGER PRIMARY KEY AUTOINCREMENT, calendar_id INTEGER, title TEXT, " +
-                "dtstart INTEGER, dtend INTEGER, allDay INTEGER, eventTimezone TEXT, description TEXT, " +
-                "customAppPackage TEXT, customAppUri TEXT, deleted INTEGER DEFAULT 0)",
+                "dtstart INTEGER, dtend INTEGER, duration TEXT, allDay INTEGER, eventTimezone TEXT, rrule TEXT, " +
+                "eventLocation TEXT, description TEXT, original_id TEXT, original_sync_id TEXT, " +
+                "eventStatus INTEGER, customAppPackage TEXT, customAppUri TEXT, deleted INTEGER DEFAULT 0)",
+        )
+        db.execSQL(
+            "CREATE TABLE reminders (_id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER, " +
+                "minutes INTEGER, method INTEGER)",
         )
         return true
     }
 
+    private fun table(uri: Uri): String {
+        if (denied) throw SecurityException("no permission")
+        return uri.pathSegments.first()
+    }
+
+    private fun byId(uri: Uri, selection: String?, args: Array<out String>?) =
+        if (uri.pathSegments.size > 1) "_id = ?" to arrayOf(uri.lastPathSegment!!) else selection to args
+
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor =
-        db.query("events", projection, selection, args, null, null, order)
+        db.query(table(uri), projection, selection, args, null, null, order)
 
     override fun insert(uri: Uri, values: ContentValues?): Uri =
-        ContentUris.withAppendedId(uri, db.insert("events", null, values))
+        ContentUris.withAppendedId(uri, db.insert(table(uri), null, values))
 
-    override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int =
-        db.delete("events", "_id = ?", arrayOf(ContentUris.parseId(uri).toString()))
+    override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int {
+        val (where, whereArgs) = byId(uri, selection, args)
+        return db.delete(table(uri), where, whereArgs)
+    }
 
-    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?): Int {
+        val (where, whereArgs) = byId(uri, selection, args)
+        return db.update(table(uri), values, where, whereArgs)
+    }
 
     override fun getType(uri: Uri): String? = null
 }
@@ -112,5 +134,37 @@ class CalendarProviderTest {
         assertNull(repository.readEvent(cursor))
         cursor.moveToNext()
         assertNull(repository.readEvent(cursor))
+    }
+
+    private fun reminders(): List<Int> =
+        provider.db.rawQuery("SELECT minutes FROM reminders ORDER BY minutes", null).use { c ->
+            buildList { while (c.moveToNext()) add(c.getInt(0)) }
+        }
+
+    @Test
+    fun insertUpdateDeleteEvent() {
+        val draft = SystemEventDraft("병원", from, from, 600, 660, location = "광주", reminderMinutes = 30)
+        val id = repository.insertEvent(1, draft)!!
+        assertEquals(draft, repository.loadEvent(id)!!.draft)
+        assertEquals(listOf(30), reminders())
+
+        val changed = draft.copy(title = "치과", rrule = "FREQ=WEEKLY", reminderMinutes = 10)
+        assertTrue(repository.updateEvent(id, 1, changed))
+        assertEquals(changed, repository.loadEvent(id)!!.draft)
+        assertEquals(listOf(10), reminders())
+        // 다른 캘린더 id로는 고치지 않는다.
+        assertFalse(repository.updateEvent(id, 2, draft))
+
+        assertTrue(repository.deleteEvent(id))
+        assertNull(repository.loadEvent(id))
+    }
+
+    @Test
+    fun missingPermissionReturnsFailureWithoutCrash() {
+        provider.denied = true
+        val draft = SystemEventDraft("x", from, from, null, null)
+        assertNull(repository.insertEvent(1, draft))
+        assertFalse(repository.updateEvent(1, 1, draft))
+        assertFalse(repository.deleteEvent(1))
     }
 }

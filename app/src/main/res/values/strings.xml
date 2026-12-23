@@ -250,4 +250,15 @@
     <string name="header_week">%1$d/%2$d – %3$d/%4$d</string>
     <string name="header_more">More</string>
     <string name="header_pick_month">Pick month</string>
+    <string name="event_calendar_allow">Load phone calendars (allow access)</string>
+    <string name="reminder_midnight">At midnight</string>
+    <string name="reminder_custom">%1$d min before</string>
+    <string name="syscal_load_failed">Could not load the event</string>
+    <string name="syscal_save_failed">Could not save. Check calendar permission.</string>
+    <string name="syscal_delete_failed">Could not delete. Check calendar permission.</string>
+    <string name="syscal_complex_repeat">Change the date of this repeating event in Google Calendar.</string>
+    <string name="syscal_delete_title">Delete calendar event</string>
+    <string name="syscal_delete_confirm">It is also deleted on synced devices and the web. A repeating event is deleted as a whole.</string>
+    <string name="syscal_permission_needed">Calendar write permission is needed</string>
+    <string name="action_edit_event">Edit</string>
 </resources>

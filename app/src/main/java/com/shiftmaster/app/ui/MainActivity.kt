@@ -108,12 +108,13 @@ private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = TABS.any { it.route == currentRoute }
 
-    val editorEvent by viewModel.editorEvent.collectAsStateWithLifecycle()
+    val editor by viewModel.editor.collectAsStateWithLifecycle()
+    val link by viewModel.calendarLink.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         // 편집 화면이 덮고 있을 때는 뒤 화면을 화면 읽기에서도 감춘다.
-        modifier = if (editorEvent != null) Modifier.clearAndSetSemantics {} else Modifier,
+        modifier = if (editor != null) Modifier.clearAndSetSemantics {} else Modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (showBottomBar) {
@@ -170,19 +171,16 @@ private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
     }
 
     // Scaffold 바깥이라 하단 탭까지 덮고, 인셋은 편집 화면이 직접 적용한다.
-    editorEvent?.let { event ->
-        key(event) {
+    editor?.let { state ->
+        key(state.event, state.systemEventId) {
             EventEditor(
-                event = event,
+                state = state,
+                calendars = link.calendars.filter { it.writable && !it.isShiftCalendar },
+                canReadCalendars = link.canRead,
+                onCalendarsGranted = viewModel::refreshCalendars,
                 onDismiss = viewModel::closeEditor,
-                onSave = {
-                    viewModel.savePersonalEvent(it)
-                    viewModel.closeEditor()
-                },
-                onDelete = {
-                    if (event.id != 0L) viewModel.deletePersonalEvent(event.id)
-                    viewModel.closeEditor()
-                },
+                onSave = viewModel::saveEditor,
+                onDelete = viewModel::deleteEditor,
             )
         }
     }
