@@ -37,6 +37,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +61,26 @@ import java.time.YearMonth
 internal val PILL_SPACE = 48.dp
 internal val HolidayRed = Color(0xFFEF4444)
 internal val SaturdayBlue = Color(0xFF3B82F6)
+
+// 날짜 칸 위쪽의 세로 구성. 머리 높이를 여기서 계산하므로 일정 막대가 근무 알약을 덮지 않는다.
+private val CELL_TOP = 3.dp
+private val DATE_GAP = 1.dp
+private val PILL_GAP = 2.dp
+private val CELL_BOTTOM = 3.dp
+private const val DATE_SP = 18
+private const val LUNAR_SP = 12
+private const val PILL_SP = 13
+
+/**
+ * 칸 안 글자 한 줄의 높이를 정확히 [lineHeight]로 고정한다. 글꼴 여백이나 기기 글꼴의 줄 간격에
+ * 따라 늘어나면 위에서 계산한 높이가 어긋난다.
+ */
+private fun cellText(size: Int, lineHeight: Int) = TextStyle(
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+)
 
 /** 요일·날짜 글자색: 일요일과 공휴일은 빨강, 토요일은 파랑. */
 internal fun dayColor(day: DayOfWeek, holiday: Boolean, other: Color): Color = when {
@@ -86,8 +109,11 @@ internal fun MonthGrid(
     val weeks = remember(dates) { dates.chunked(7) }
     val density = LocalDensity.current
     fun sp(value: Int): Dp = with(density) { value.sp.toDp() }
-    val headerHeight = sp(if (prefs.showLunar) 43 else 32)
-    val laneHeight = sp(13)
+    // 큰 글꼴·작은 글꼴 설정에서도 칸 머리(날짜·음력·근무 알약)보다 작아지지 않게 한다.
+    val content = CELL_TOP + sp(DATE_SP) + PILL_GAP + sp(PILL_SP) + CELL_BOTTOM +
+        if (prefs.showLunar) DATE_GAP + sp(LUNAR_SP) else 0.dp
+    val headerHeight = maxOf(sp(if (prefs.showLunar) 52 else 38), content)
+    val laneHeight = sp(15)
     val weekdayHeight = sp(22)
 
     // 남은 높이를 주 수로 나눠 한 달이 한 화면에 들어오게 한다. 플로팅 알약 자리는 비워 둔다.
@@ -142,7 +168,8 @@ internal fun MonthGrid(
                             .padding(
                                 start = if (segment.continuesBefore) 0.dp else 1.dp,
                                 end = if (segment.continuesAfter) 0.dp else 1.dp,
-                                bottom = 1.dp,
+                                top = 1.dp,
+                                bottom = 1.5.dp,
                             ),
                     )
                 }
@@ -150,12 +177,11 @@ internal fun MonthGrid(
                     if (count > 0) {
                         Text(
                             text = "+$count",
-                            fontSize = 9.sp,
-                            lineHeight = 12.sp,
+                            style = cellText(9, 12),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
-                                .offset(x = cellWidth * column, y = headerHeight + laneHeight * (layout.lines - 1))
+                                .offset(x = cellWidth * column, y = headerHeight + laneHeight * (layout.lines - 1) + 1.dp)
                                 .width(cellWidth),
                         )
                     }
@@ -212,7 +238,7 @@ private fun DayCell(
                 Box(Modifier.weight(1f).fillMaxHeight().background(if (blocks) it else it.copy(alpha = 0.10f)))
             }
         }
-        Column(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().padding(top = CELL_TOP), horizontalAlignment = Alignment.CenterHorizontally) {
             val numberColor = when {
                 isToday -> MaterialTheme.colorScheme.surface
                 blocks -> contrast(colors.first())
@@ -220,14 +246,13 @@ private fun DayCell(
             }
             Box(
                 Modifier
-                    .size(with(LocalDensity.current) { 16.sp.toDp() })
+                    .size(with(LocalDensity.current) { DATE_SP.sp.toDp() })
                     .background(if (isToday) onSurface else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = date.dayOfMonth.toString(),
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
+                    style = cellText(11, 14),
                     fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                     color = numberColor,
                 )
@@ -237,18 +262,17 @@ private fun DayCell(
                 val show = !prefs.lunarSparse || lunar.day == 1 || lunar.day == 15
                 Text(
                     text = if (show) lunar.label else "",
-                    fontSize = 8.sp,
-                    lineHeight = 11.sp,
+                    style = cellText(8, LUNAR_SP),
                     maxLines = 1,
+                    modifier = Modifier.padding(top = DATE_GAP),
                     color = if (blocks) contrast(colors.first()) else Color.Gray,
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = PILL_GAP)) {
                 names.forEachIndexed { index, name ->
                     Text(
                         text = name,
-                        fontSize = 9.sp,
-                        lineHeight = 12.sp,
+                        style = cellText(9, PILL_SP),
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
                         textAlign = TextAlign.Center,
@@ -293,8 +317,7 @@ private fun EventBar(segment: WeekSegment, modifier: Modifier) {
         if (!filled) Box(Modifier.width(2.dp).fillMaxHeight().background(color))
         Text(
             text = item.title,
-            fontSize = 9.sp,
-            lineHeight = 12.sp,
+            style = cellText(9, 12),
             maxLines = 1,
             overflow = TextOverflow.Clip,
             color = when {
