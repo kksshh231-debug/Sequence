@@ -246,4 +246,8 @@
     <string name="reminder_1d">1일 전</string>
     <string name="reminder_day_before">전날 오전 9시</string>
     <string name="reminder_channel">일정 알림</string>
+    <string name="header_month">%1$d.%2$02d</string>
+    <string name="header_week">%1$d.%2$d – %3$d.%4$d</string>
+    <string name="header_more">더보기</string>
+    <string name="header_pick_month">연·월 선택</string>
 </resources>

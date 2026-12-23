@@ -246,4 +246,8 @@
     <string name="reminder_1d">1 day before</string>
     <string name="reminder_day_before">Day before 9:00</string>
     <string name="reminder_channel">Event reminders</string>
+    <string name="header_month">%1$d.%2$02d</string>
+    <string name="header_week">%1$d/%2$d – %3$d/%4$d</string>
+    <string name="header_more">More</string>
+    <string name="header_pick_month">Pick month</string>
 </resources>

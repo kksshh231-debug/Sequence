@@ -3,6 +3,7 @@ package com.sooma.sequence
 import com.shiftmaster.app.calendar.CalendarItem
 import com.shiftmaster.app.calendar.ItemKind
 import com.shiftmaster.app.calendar.expandEvents
+import com.shiftmaster.app.calendar.fitWeek
 import com.shiftmaster.app.calendar.holidayItems
 import com.shiftmaster.app.calendar.layoutWeek
 import com.shiftmaster.app.calendar.nextReminder
@@ -63,6 +64,19 @@ class CalendarLayoutTest {
         assertEquals(mapOf("긴" to 0, "a" to 1, "c" to 0), lanes)
         assertEquals(listOf(0, 1, 0, 0, 0, 0, 0), layout.hidden)
         assertEquals(3, layout.lines)
+    }
+
+    @Test
+    fun fitKeepsWithinAvailableLines() {
+        val items = (1..4).map { item("e$it", "2027-01-04") }
+        val week = date("2027-01-03")
+        assertEquals(4, fitWeek(items, week, 5).lines) // 3줄 + "+1"
+        val two = fitWeek(items, week, 2)
+        assertEquals(2, two.lines)
+        assertEquals(3, two.hidden[1])
+        assertEquals(4, fitWeek(items, week, 1).hidden[1])
+        assertEquals(0, fitWeek(items, week, 0).lines)
+        assertEquals(3, fitWeek(items.take(3), week, 3).lines) // 딱 맞으면 "+N" 없이
     }
 
     @Test

@@ -72,6 +72,16 @@ fun layoutWeek(items: List<CalendarItem>, weekStart: LocalDate, maxLanes: Int): 
     return WeekLayout(segments, hidden.toList())
 }
 
+/**
+ * 행에 [availableLines]줄만 들어갈 때의 배치. 넘치는 것이 있으면 "+N" 한 줄을 남긴다.
+ * 결과의 [WeekLayout.lines]는 [availableLines]를 넘지 않는다(0줄이면 아무것도 그리지 않는다).
+ */
+fun fitWeek(items: List<CalendarItem>, weekStart: LocalDate, availableLines: Int, maxLanes: Int = 3): WeekLayout {
+    if (availableLines <= 0) return WeekLayout(emptyList(), List(7) { 0 })
+    val full = layoutWeek(items, weekStart, minOf(maxLanes, availableLines))
+    return if (full.lines <= availableLines) full else layoutWeek(items, weekStart, availableLines - 1)
+}
+
 /** 이름이 같은 공휴일이 이어지면 막대 하나로 합친다. */
 fun holidayItems(dates: List<LocalDate>, color: Int, name: (LocalDate) -> String?): List<CalendarItem> {
     val result = mutableListOf<CalendarItem>()

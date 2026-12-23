@@ -29,25 +29,19 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -215,86 +209,20 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
 
     Box(modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    stringResource(
-                        when (viewMode) {
-                            CalendarViewMode.WEEK -> R.string.calendar_title
-                            CalendarViewMode.MONTH -> R.string.calendar_title_month
-                            CalendarViewMode.YEAR -> R.string.calendar_title_year
-                        },
-                    ),
-                )
-            },
-            actions = {
-                IconButton(
-                    onClick = {
-                        viewModel.openSearch()
-                        showSearch = true
-                    },
-                ) { Icon(Icons.Filled.Search, stringResource(R.string.search_title)) }
-                TextButton(onClick = { showPresets = true }) {
-                    Text(stringResource(R.string.preset_title))
-                }
-                TextButton(onClick = viewModel::goToToday) {
-                    Text(stringResource(R.string.calendar_today))
-                }
-            },
-        )
-
-        if (!exactAlarmsAllowed) {
-            ExactAlarmWarning()
-        }
-
-        CalendarControls(
-            viewMode = viewMode,
-            onViewModeChange = viewModel::setViewMode,
-            paintMode = paintMode,
-            onTogglePaint = {
-                paintMode = !paintMode
-                if (!paintMode) paintShiftId = null
-            },
-        )
-
-        if (paintMode && viewMode != CalendarViewMode.YEAR) {
-            if (shiftTypes.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.calendar_paint_no_types),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            } else {
-                PaintPalette(
-                    shiftTypes = shiftTypes,
-                    selectedId = paintShiftId,
-                    onSelect = { id -> paintShiftId = if (paintShiftId == id) null else id },
-                )
-                Text(
-                    text = stringResource(R.string.calendar_paint_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                )
-            }
-        }
-
         val mode = viewMode
-        CalendarNavigator(
+        CalendarHeader(
             title = when (mode) {
-                CalendarViewMode.WEEK -> TimeUtils.formatWeekRange(weekStart)
-                CalendarViewMode.MONTH -> TimeUtils.formatMonthYear(currentMonth.atDay(1))
-                CalendarViewMode.YEAR -> stringResource(R.string.calendar_year_value, currentMonth.year)
+                CalendarViewMode.WEEK -> stringResource(
+                    R.string.header_week,
+                    weekStart.monthValue, weekStart.dayOfMonth,
+                    weekStart.plusDays(6).monthValue, weekStart.plusDays(6).dayOfMonth,
+                )
+                CalendarViewMode.MONTH -> stringResource(
+                    R.string.header_month, currentMonth.year, currentMonth.monthValue,
+                )
+                CalendarViewMode.YEAR -> currentMonth.year.toString()
             },
-            subtitle = stringResource(
-                when (mode) {
-                    CalendarViewMode.WEEK -> R.string.calendar_hours_total
-                    CalendarViewMode.MONTH -> R.string.calendar_month_hours_total
-                    CalendarViewMode.YEAR -> R.string.calendar_year_hours_total
-                },
-                TimeUtils.formatDuration(periodMinutes),
-            ),
+            pickerMonth = if (mode == CalendarViewMode.WEEK) YearMonth.from(weekStart.plusDays(3)) else currentMonth,
             prevDescription = stringResource(
                 when (mode) {
                     CalendarViewMode.WEEK -> R.string.calendar_prev_week
@@ -323,7 +251,56 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                     CalendarViewMode.YEAR -> viewModel.moveYear(1)
                 }
             },
+            onPickMonth = { viewModel.goToDate(it.atDay(1)) },
+            onSearch = {
+                viewModel.openSearch()
+                showSearch = true
+            },
+            paintMode = paintMode.takeIf { mode != CalendarViewMode.YEAR },
+            onTogglePaint = {
+                paintMode = !paintMode
+                if (!paintMode) paintShiftId = null
+            },
+            onToday = {
+                pickedDay = LocalDate.now().toEpochDay()
+                viewModel.goToToday()
+            },
+            onPresets = { showPresets = true },
         )
+        ViewModeRow(
+            viewMode = mode,
+            onViewModeChange = viewModel::setViewMode,
+            total = TimeUtils.formatDuration(periodMinutes),
+            totalDescription = stringResource(
+                when (mode) {
+                    CalendarViewMode.WEEK -> R.string.calendar_hours_total
+                    CalendarViewMode.MONTH -> R.string.calendar_month_hours_total
+                    CalendarViewMode.YEAR -> R.string.calendar_year_hours_total
+                },
+                TimeUtils.formatDuration(periodMinutes),
+            ),
+        )
+
+        if (!exactAlarmsAllowed) {
+            ExactAlarmWarning()
+        }
+
+        if (paintMode && viewMode != CalendarViewMode.YEAR) {
+            if (shiftTypes.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.calendar_paint_no_types),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            } else {
+                PaintPalette(
+                    shiftTypes = shiftTypes,
+                    selectedId = paintShiftId,
+                    onSelect = { id -> paintShiftId = if (paintShiftId == id) null else id },
+                )
+            }
+        }
 
         when {
             viewMode == CalendarViewMode.YEAR -> YearGrid(
@@ -384,12 +361,12 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
             shadowElevation = 4.dp,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
         ) {
             Text(
                 text = stringResource(R.string.event_add_on, selected.monthValue, selected.dayOfMonth),
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
     }
@@ -494,58 +471,6 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     }
 }
 
-/** Selector de modo de vista (semana/mes) y conmutador del modo pintar. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CalendarControls(
-    viewMode: CalendarViewMode,
-    onViewModeChange: (CalendarViewMode) -> Unit,
-    paintMode: Boolean,
-    onTogglePaint: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SingleChoiceSegmentedButtonRow {
-            SegmentedButton(
-                selected = viewMode == CalendarViewMode.WEEK,
-                onClick = { onViewModeChange(CalendarViewMode.WEEK) },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                label = { Text(stringResource(R.string.calendar_view_week)) },
-            )
-            SegmentedButton(
-                selected = viewMode == CalendarViewMode.MONTH,
-                onClick = { onViewModeChange(CalendarViewMode.MONTH) },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                label = { Text(stringResource(R.string.calendar_view_month)) },
-            )
-            SegmentedButton(
-                selected = viewMode == CalendarViewMode.YEAR,
-                onClick = { onViewModeChange(CalendarViewMode.YEAR) },
-                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                label = { Text(stringResource(R.string.calendar_view_year)) },
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        if (viewMode != CalendarViewMode.YEAR) FilterChip(
-            selected = paintMode,
-            onClick = onTogglePaint,
-            label = { Text(stringResource(R.string.calendar_paint)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = if (paintMode) Icons.Filled.Check else Icons.Filled.Edit,
-                    contentDescription = null,
-                    modifier = Modifier.size(FilterChipDefaults.IconSize),
-                )
-            },
-        )
-    }
-}
-
 /** Paleta horizontal para elegir el turno que se va a «pintar» sobre los días. */
 @Composable
 private fun PaintPalette(
@@ -558,12 +483,6 @@ private fun PaintPalette(
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
     ) {
-        Text(
-            text = stringResource(R.string.calendar_paint_pick),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -580,58 +499,6 @@ private fun PaintPalette(
             }
         }
     }
-}
-
-@Composable
-private fun CalendarNavigator(
-    title: String,
-    subtitle: String,
-    prevDescription: String,
-    nextDescription: String,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onPrevious) {
-                Icon(
-                    imageVector = Icons.Filled.ChevronLeft,
-                    contentDescription = prevDescription,
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onNext) {
-                Icon(
-                    imageVector = Icons.Filled.ChevronRight,
-                    contentDescription = nextDescription,
-                )
-            }
-        }
-    }
-    Spacer(Modifier.height(8.dp))
 }
 
 @Composable

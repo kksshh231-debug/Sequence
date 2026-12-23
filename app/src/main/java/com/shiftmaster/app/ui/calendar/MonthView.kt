@@ -45,7 +45,7 @@ import com.shiftmaster.app.calendar.CalendarItem
 import com.shiftmaster.app.calendar.ItemKind
 import com.shiftmaster.app.calendar.LunarCalendar
 import com.shiftmaster.app.calendar.WeekSegment
-import com.shiftmaster.app.calendar.layoutWeek
+import com.shiftmaster.app.calendar.fitWeek
 import com.shiftmaster.app.data.ShiftAssignment
 import com.shiftmaster.app.data.ShiftType
 import com.shiftmaster.app.ui.CalendarPrefs
@@ -54,7 +54,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
-private const val MAX_LANES = 3
+/** 달력 아래 플로팅 "추가" 알약이 차지하는 높이. */
+internal val PILL_SPACE = 48.dp
 internal val HolidayRed = Color(0xFFEF4444)
 internal val SaturdayBlue = Color(0xFF3B82F6)
 
@@ -85,11 +86,18 @@ internal fun MonthGrid(
     val weeks = remember(dates) { dates.chunked(7) }
     val density = LocalDensity.current
     fun sp(value: Int): Dp = with(density) { value.sp.toDp() }
-    val headerHeight = sp(if (prefs.showLunar) 45 else 34)
-    val laneHeight = sp(14)
+    val headerHeight = sp(if (prefs.showLunar) 43 else 32)
+    val laneHeight = sp(13)
+    val weekdayHeight = sp(22)
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 4.dp).verticalScroll(rememberScrollState())) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    // 남은 높이를 주 수로 나눠 한 달이 한 화면에 들어오게 한다. 플로팅 알약 자리는 비워 둔다.
+    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp, bottom = PILL_SPACE)) {
+    val fitted = (maxHeight - weekdayHeight) / weeks.size.coerceAtLeast(1)
+    // 가로 화면처럼 아주 낮을 때만 최소 높이를 지키고 스크롤한다.
+    val rowHeight = fitted.coerceAtLeast(headerHeight + laneHeight)
+    val availableLines = ((rowHeight - headerHeight) / laneHeight + 0.01f).toInt()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth().height(weekdayHeight), verticalAlignment = Alignment.CenterVertically) {
             weeks.firstOrNull().orEmpty().forEach { date ->
                 Text(
                     text = TimeUtils.dayLetter(date.dayOfWeek.value),
@@ -101,10 +109,8 @@ internal fun MonthGrid(
             }
         }
         weeks.forEach { week ->
-            val layout = remember(items, week) { layoutWeek(items, week.first(), MAX_LANES) }
-            val height = (headerHeight + laneHeight * layout.lines + 4.dp).coerceAtLeast(84.dp)
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
+            val layout = remember(items, week, availableLines) { fitWeek(items, week.first(), availableLines) }
+            BoxWithConstraints(Modifier.fillMaxWidth().height(rowHeight)) {
                 val cellWidth = maxWidth / 7
                 Row(Modifier.fillMaxSize()) {
                     week.forEach { date ->
@@ -125,6 +131,7 @@ internal fun MonthGrid(
                         )
                     }
                 }
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 layout.segments.forEach { segment ->
                     EventBar(
                         segment = segment,
@@ -155,7 +162,7 @@ internal fun MonthGrid(
                 }
             }
         }
-        Spacer(Modifier.height(88.dp))
+    }
     }
 }
 
@@ -241,7 +248,7 @@ private fun DayCell(
                     Text(
                         text = name,
                         fontSize = 9.sp,
-                        lineHeight = 13.sp,
+                        lineHeight = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Clip,
                         textAlign = TextAlign.Center,
