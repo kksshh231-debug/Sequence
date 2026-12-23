@@ -13,6 +13,7 @@ import java.time.LocalDate
  */
 class ShiftRepository(
     private val dao: ShiftDao,
+    private val events: PersonalEventDao,
     private val transaction: suspend (suspend () -> Unit) -> Unit,
 ) {
 
@@ -36,6 +37,25 @@ class ShiftRepository(
 
     suspend fun patternsForShift(shiftTypeId: Long): List<WeeklyPattern> =
         dao.getPatternsForShift(shiftTypeId)
+
+    // ------------------------------------------------------------- 개인 일정
+
+    fun observePersonalEvents(from: LocalDate, to: LocalDate): Flow<List<PersonalEvent>> =
+        events.observeBetween(from.toEpochDay(), to.toEpochDay())
+
+    suspend fun personalEvents(from: LocalDate, to: LocalDate): List<PersonalEvent> =
+        events.getBetween(from.toEpochDay(), to.toEpochDay())
+
+    suspend fun addPersonalEvent(event: PersonalEvent): Long = events.insert(cleaned(event))
+
+    suspend fun updatePersonalEvent(event: PersonalEvent) = events.update(cleaned(event))
+
+    suspend fun deletePersonalEvent(id: Long) = events.deleteById(id)
+
+    private fun cleaned(event: PersonalEvent): PersonalEvent {
+        require(event.title.isNotBlank()) { "title is blank" }
+        return event.copy(title = event.title.trim(), memo = event.memo?.trim()?.ifEmpty { null })
+    }
 
     // ---------------------------------------------------------------- Turnos
 
@@ -144,7 +164,7 @@ class ShiftRepository(
     // --------------------------------------------------------------- 프리셋
 
     /**
-     * [preset]으로 [from]부터 1년 치 일정을 만든다. 직접 넣거나 고친 날짜는 그대로 둔다.
+     * [preset]으로 [from]부터 [years]년 치 일정을 만든다. 직접 넣거나 고친 날짜는 그대로 둔다.
      * 연차·특근·유급휴무 붓도 함께 준비한다.
      */
     suspend fun applyPreset(
@@ -154,6 +174,7 @@ class ShiftRepository(
         from: LocalDate,
         enableAlarms: Boolean,
         exceptionTypes: List<ShiftType>,
+        years: Int = 1,
     ) = transaction {
         val typesByCode = preset.sequence.distinct().associateWith { code ->
             ensureType(presetType(preset, code, enableAlarms), syncAlarm = true)
@@ -161,7 +182,7 @@ class ShiftRepository(
         exceptionTypes.forEach { ensureType(it, syncAlarm = false) }
 
         dao.deleteUntouchedPresetAssignments(from.toEpochDay())
-        val to = from.plusYears(1).minusDays(1)
+        val to = from.plusYears(years.toLong()).minusDays(1)
         val keep = dao.getAssignmentsBetween(from.toEpochDay(), to.toEpochDay())
             .filter { it.isException }
             .map { it.epochDay }
@@ -237,6 +258,7 @@ class ShiftRepository(
     }
 
     suspend fun clearAllData() {
+        events.deleteAll()
         dao.deleteAllAssignments()
         dao.deleteAllPatterns()
         dao.deleteAllShiftTypes()

@@ -25,8 +25,8 @@ android {
         applicationId = "com.sooma.sequence"
         minSdk = 26          // Android 8.0 Oreo
         targetSdk = 36       // Android 16 (requisito de Google Play para apps nuevas)
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         vectorDrawables { useSupportLibrary = true }
         resourceConfigurations += listOf("en", "ko")
@@ -125,6 +125,9 @@ dependencies {
 
     // Tests
     testImplementation("junit:junit:4.13.2")
+    // Room 마이그레이션·CRUD를 JVM의 실제 SQLite로 검증한다.
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
     // 안드로이드 내장 org.json은 단위 테스트에서 스텁이므로 JVM 구현을 따로 넣는다.
     testImplementation("org.json:json:20240303")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")

@@ -63,9 +63,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shiftmaster.app.R
 import com.shiftmaster.app.alarm.AlarmPlanner
+import com.shiftmaster.app.data.PersonalEvent
 import com.shiftmaster.app.data.ShiftAssignment
 import com.shiftmaster.app.data.ShiftType
 import com.shiftmaster.app.ui.CalendarViewMode
@@ -97,6 +99,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
     val shiftTypes by viewModel.shiftTypes.collectAsStateWithLifecycle()
     val assignments by viewModel.visibleAssignments.collectAsStateWithLifecycle()
+    val events by viewModel.visibleEvents.collectAsStateWithLifecycle()
     val exactAlarmsAllowed = rememberExactAlarmAllowed()
 
     var sheetDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -109,7 +112,15 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     val assignmentsByDay = remember(assignments) { assignments.groupBy { it.epochDay } }
     val weekDates = remember(weekStart) { TimeUtils.weekDates(weekStart) }
     val monthDates = remember(currentMonth) { TimeUtils.monthGrid(currentMonth.atDay(1)) }
-    val visibleDates = if (viewMode == CalendarViewMode.MONTH) monthDates else weekDates
+    val eventsByDay = remember(events) { events.groupBy { it.epochDay } }
+    val visibleDates = when (viewMode) {
+        CalendarViewMode.MONTH -> monthDates
+        CalendarViewMode.YEAR -> remember(currentMonth.year) {
+            val first = LocalDate.of(currentMonth.year, 1, 1)
+            List(first.lengthOfYear()) { first.plusDays(it.toLong()) }
+        }
+        CalendarViewMode.WEEK -> weekDates
+    }
 
     val periodMinutes = remember(visibleDates, assignments, shiftsById, viewMode, currentMonth) {
         visibleDates.sumOf { date ->
@@ -143,10 +154,10 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             title = {
                 Text(
                     stringResource(
-                        if (viewMode == CalendarViewMode.MONTH) {
-                            R.string.calendar_title_month
-                        } else {
-                            R.string.calendar_title
+                        when (viewMode) {
+                            CalendarViewMode.WEEK -> R.string.calendar_title
+                            CalendarViewMode.MONTH -> R.string.calendar_title_month
+                            CalendarViewMode.YEAR -> R.string.calendar_title_year
                         },
                     ),
                 )
@@ -175,7 +186,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             },
         )
 
-        if (paintMode) {
+        if (paintMode && viewMode != CalendarViewMode.YEAR) {
             if (shiftTypes.isEmpty()) {
                 Text(
                     text = stringResource(R.string.calendar_paint_no_types),
@@ -198,53 +209,71 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             }
         }
 
+        val mode = viewMode
         CalendarNavigator(
-            title = if (viewMode == CalendarViewMode.MONTH) {
-                TimeUtils.formatMonthYear(currentMonth.atDay(1))
-            } else {
-                TimeUtils.formatWeekRange(weekStart)
+            title = when (mode) {
+                CalendarViewMode.WEEK -> TimeUtils.formatWeekRange(weekStart)
+                CalendarViewMode.MONTH -> TimeUtils.formatMonthYear(currentMonth.atDay(1))
+                CalendarViewMode.YEAR -> stringResource(R.string.calendar_year_value, currentMonth.year)
             },
             subtitle = stringResource(
-                if (viewMode == CalendarViewMode.MONTH) {
-                    R.string.calendar_month_hours_total
-                } else {
-                    R.string.calendar_hours_total
+                when (mode) {
+                    CalendarViewMode.WEEK -> R.string.calendar_hours_total
+                    CalendarViewMode.MONTH -> R.string.calendar_month_hours_total
+                    CalendarViewMode.YEAR -> R.string.calendar_year_hours_total
                 },
                 TimeUtils.formatDuration(periodMinutes),
             ),
             prevDescription = stringResource(
-                if (viewMode == CalendarViewMode.MONTH) {
-                    R.string.calendar_prev_month
-                } else {
-                    R.string.calendar_prev_week
+                when (mode) {
+                    CalendarViewMode.WEEK -> R.string.calendar_prev_week
+                    CalendarViewMode.MONTH -> R.string.calendar_prev_month
+                    CalendarViewMode.YEAR -> R.string.calendar_prev_year
                 },
             ),
             nextDescription = stringResource(
-                if (viewMode == CalendarViewMode.MONTH) {
-                    R.string.calendar_next_month
-                } else {
-                    R.string.calendar_next_week
+                when (mode) {
+                    CalendarViewMode.WEEK -> R.string.calendar_next_week
+                    CalendarViewMode.MONTH -> R.string.calendar_next_month
+                    CalendarViewMode.YEAR -> R.string.calendar_next_year
                 },
             ),
             onPrevious = {
-                if (viewMode == CalendarViewMode.MONTH) viewModel.moveMonth(-1) else viewModel.moveWeek(-1)
+                when (mode) {
+                    CalendarViewMode.WEEK -> viewModel.moveWeek(-1)
+                    CalendarViewMode.MONTH -> viewModel.moveMonth(-1)
+                    CalendarViewMode.YEAR -> viewModel.moveYear(-1)
+                }
             },
             onNext = {
-                if (viewMode == CalendarViewMode.MONTH) viewModel.moveMonth(1) else viewModel.moveWeek(1)
+                when (mode) {
+                    CalendarViewMode.WEEK -> viewModel.moveWeek(1)
+                    CalendarViewMode.MONTH -> viewModel.moveMonth(1)
+                    CalendarViewMode.YEAR -> viewModel.moveYear(1)
+                }
             },
         )
 
         when {
-            shiftTypes.isEmpty() -> EmptyState(onChoosePreset = { showPresets = true })
+            viewMode == CalendarViewMode.YEAR -> YearGrid(
+                year = currentMonth.year,
+                assignmentsByDay = assignmentsByDay,
+                shiftsById = shiftsById,
+                holidayName = viewModel::holidayName,
+                onMonthClick = viewModel::openMonth,
+            )
+            // 월 보기는 근무가 없어도 날짜를 눌러 개인 일정을 넣을 수 있어야 한다.
             viewMode == CalendarViewMode.MONTH -> MonthGrid(
                 dates = monthDates,
                 month = currentMonth,
                 assignmentsByDay = assignmentsByDay,
+                eventsByDay = eventsByDay,
                 shiftsById = shiftsById,
                 paintShiftId = if (painting) paintShiftId else null,
                 onDayClick = onDayClick,
                 holidayName = viewModel::holidayName,
             )
+            shiftTypes.isEmpty() && events.isEmpty() -> EmptyState(onChoosePreset = { showPresets = true })
             else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val wideLayout = maxWidth >= 720.dp
                 if (wideLayout) {
@@ -287,8 +316,8 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 viewModel.clearPresetStatus()
                 showPresets = false
             },
-            onApply = { preset, team, reference, alarms ->
-                viewModel.applyPreset(preset, team, reference, alarms)
+            onApply = { preset, team, reference, alarms, years ->
+                viewModel.applyPreset(preset, team, reference, alarms, years)
                 viewModel.clearPresetStatus()
                 showPresets = false
             },
@@ -301,6 +330,9 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
             shiftTypes = shiftTypes,
             assigned = assignmentsByDay[date.toEpochDay()].orEmpty(),
             shiftsById = shiftsById,
+            events = eventsByDay[date.toEpochDay()].orEmpty(),
+            onSaveEvent = viewModel::savePersonalEvent,
+            onDeleteEvent = viewModel::deletePersonalEvent,
             onDismiss = { sheetDate = null },
             onAdd = { shiftTypeId, repeatWeekly ->
                 viewModel.assignShift(date, shiftTypeId, repeatWeekly)
@@ -364,18 +396,24 @@ private fun CalendarControls(
             SegmentedButton(
                 selected = viewMode == CalendarViewMode.WEEK,
                 onClick = { onViewModeChange(CalendarViewMode.WEEK) },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                 label = { Text(stringResource(R.string.calendar_view_week)) },
             )
             SegmentedButton(
                 selected = viewMode == CalendarViewMode.MONTH,
                 onClick = { onViewModeChange(CalendarViewMode.MONTH) },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                 label = { Text(stringResource(R.string.calendar_view_month)) },
+            )
+            SegmentedButton(
+                selected = viewMode == CalendarViewMode.YEAR,
+                onClick = { onViewModeChange(CalendarViewMode.YEAR) },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                label = { Text(stringResource(R.string.calendar_view_year)) },
             )
         }
         Spacer(Modifier.weight(1f))
-        FilterChip(
+        if (viewMode != CalendarViewMode.YEAR) FilterChip(
             selected = paintMode,
             onClick = onTogglePaint,
             label = { Text(stringResource(R.string.calendar_paint)) },
@@ -574,6 +612,7 @@ private fun MonthGrid(
     dates: List<LocalDate>,
     month: YearMonth,
     assignmentsByDay: Map<Long, List<ShiftAssignment>>,
+    eventsByDay: Map<Long, List<PersonalEvent>>,
     shiftsById: Map<Long, ShiftType>,
     paintShiftId: Long?,
     onDayClick: (LocalDate) -> Unit,
@@ -620,6 +659,7 @@ private fun MonthGrid(
                         paintTarget = paintShiftId != null &&
                             assignmentsByDay[date.toEpochDay()].orEmpty()
                                 .any { it.shiftTypeId == paintShiftId },
+                        events = eventsByDay[date.toEpochDay()].orEmpty(),
                         onClick = { onDayClick(date) },
                         modifier = Modifier.weight(1f),
                     )
@@ -639,6 +679,7 @@ private fun MonthCell(
     assignments: List<ShiftAssignment>,
     shiftsById: Map<Long, ShiftType>,
     paintTarget: Boolean,
+    events: List<PersonalEvent>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -667,7 +708,7 @@ private fun MonthCell(
             modifier = cellModifier,
         ) {
             Box(Modifier.fillMaxSize()) {
-            if (holiday != null) HolidayLabel(holiday, Modifier.align(Alignment.BottomCenter))
+            CellFooter(holiday, events, Modifier.align(Alignment.BottomCenter))
             Text(
                 text = date.dayOfMonth.toString(),
                 style = MaterialTheme.typography.labelMedium,
@@ -732,7 +773,106 @@ private fun MonthCell(
                     .background(if (red) Color.White else Color.Transparent, RoundedCornerShape(4.dp))
                     .padding(horizontal = 2.dp),
             )
-            if (holiday != null) HolidayLabel(holiday, Modifier.align(Alignment.BottomCenter))
+            CellFooter(holiday, events, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+/** 셀 하단: 공휴일 이름과 개인 일정 개수 배지. */
+@Composable
+private fun CellFooter(holiday: String?, events: List<PersonalEvent>, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (holiday != null) HolidayLabel(holiday)
+        if (events.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(6.dp).background(eventColor(events.first()), CircleShape))
+                Spacer(Modifier.width(3.dp))
+                Text(events.size.toString(), style = MaterialTheme.typography.labelSmall, color = Color(0xFF11181C))
+            }
+        }
+    }
+}
+
+/** 12개월 미니 달력(3열). 달을 누르면 월간 보기로 연다. */
+@Composable
+private fun YearGrid(
+    year: Int,
+    assignmentsByDay: Map<Long, List<ShiftAssignment>>,
+    shiftsById: Map<Long, ShiftType>,
+    holidayName: (LocalDate) -> String?,
+    onMonthClick: (YearMonth) -> Unit,
+) {
+    val today = remember { LocalDate.now() }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        (1..12).chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { monthNumber ->
+                    val month = YearMonth.of(year, monthNumber)
+                    Column(Modifier.weight(1f).clickable { onMonthClick(month) }) {
+                        Text(
+                            text = stringResource(R.string.calendar_mini_month, monthNumber),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        val leading = month.atDay(1).dayOfWeek.value - 1
+                        val cells = List(42) { index ->
+                            val day = index - leading + 1
+                            if (day in 1..month.lengthOfMonth()) month.atDay(day) else null
+                        }
+                        cells.chunked(7).forEach { week ->
+                            Row {
+                                week.forEach { date ->
+                                    val color = date
+                                        ?.let { assignmentsByDay[it.toEpochDay()]?.firstOrNull() }
+                                        ?.let { shiftsById[it.shiftTypeId]?.colorArgb }
+                                    MiniDay(
+                                        date = date,
+                                        shiftColor = color,
+                                        holiday = date != null && holidayName(date) != null,
+                                        isToday = date == today,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(88.dp))
+    }
+}
+
+@Composable
+private fun MiniDay(date: LocalDate?, shiftColor: Int?, holiday: Boolean, isToday: Boolean, modifier: Modifier) {
+    val shape = RoundedCornerShape(3.dp)
+    Box(
+        modifier = modifier
+            .height(18.dp)
+            .background(shiftColor?.let { Color(it).copy(alpha = 0.35f) } ?: Color.Transparent, shape)
+            .then(if (isToday) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, shape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (date != null) {
+            val red = holiday || date.dayOfWeek == DayOfWeek.SUNDAY
+            Text(
+                text = date.dayOfMonth.toString(),
+                fontSize = 9.sp,
+                maxLines = 1,
+                fontWeight = if (isToday || holiday) FontWeight.Bold else FontWeight.Normal,
+                color = if (red) HolidayRed else MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }

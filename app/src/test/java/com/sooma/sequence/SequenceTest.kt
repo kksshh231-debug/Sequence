@@ -224,3 +224,38 @@ class PresetSyncTest {
         assertEquals(PresetException.Reason.INVALID, reasonOf { repository().import(cp949.inputStream()) })
     }
 }
+
+class ReferenceDateTest {
+    private val today = LocalDate.of(2026, 12, 23) // 수요일
+
+    private fun preset(extra: String = "") =
+        ShiftPreset.parse(presetJson("x").dropLast(1) + extra + "}").single()
+
+    private val weekly = ShiftPreset.parse(asset("presets/korean_shift_presets.json"))
+        .first { it.id == "kia_hyundai_2" }
+
+    @Test
+    fun parsesAndIgnoresBadValues() {
+        assertEquals(LocalDate.of(2026, 12, 21), weekly.defaultReferenceDate)
+        assertNull(preset().defaultReferenceDate)
+        listOf("\"2026-13-01\"", "\"내일\"", "123", "null").forEach {
+            assertNull(it, preset(""","defaultReferenceDate":$it""").defaultReferenceDate)
+        }
+    }
+
+    @Test
+    fun fallbackOrder() {
+        val applied = LocalDate.of(2026, 1, 5)
+        assertEquals(applied, weekly.initialReferenceDate(applied, today))
+        assertEquals(LocalDate.of(2026, 12, 21), weekly.initialReferenceDate(null, today))
+        val fourteen = weekly.copy(defaultReferenceDate = null)
+        assertEquals(LocalDate.of(2026, 12, 21), fourteen.initialReferenceDate(null, today))
+        assertEquals(today, preset().initialReferenceDate(null, today))
+    }
+
+    @Test
+    fun cacheBusterKeepsExistingQuery() {
+        assertEquals("https://a/b.json?t=5", RemotePresetRepository.cacheBusted("https://a/b.json", 5))
+        assertEquals("https://a/b?x=1&t=5", RemotePresetRepository.cacheBusted("https://a/b?x=1", 5))
+    }
+}

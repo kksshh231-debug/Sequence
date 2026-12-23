@@ -41,7 +41,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/** 프리셋 → 조 → 기준일을 고르면 1년 치 근무표를 만든다. */
+/** 프리셋 → 조 → 기준일을 고르면 1~2년 치 근무표를 만든다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PresetDialog(
@@ -51,7 +51,7 @@ fun PresetDialog(
     onImport: (Uri) -> Unit,
     current: AppliedPreset?,
     onDismiss: () -> Unit,
-    onApply: (ShiftPreset, String, LocalDate, Boolean) -> Unit,
+    onApply: (ShiftPreset, String, LocalDate, Boolean, Int) -> Unit,
 ) {
     // id만 기억해야 동기화로 내용이 바뀐 프리셋이 바로 반영된다.
     var presetId by remember { mutableStateOf(current?.presetId) }
@@ -61,7 +61,13 @@ fun PresetDialog(
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(onImport)
     }
-    var reference by remember { mutableStateOf(current?.referenceDate ?: LocalDate.now()) }
+    // 직접 고른 날짜는 프리셋을 바꾸기 전까지만 유지한다.
+    var pickedReference by remember(preset.id) { mutableStateOf<LocalDate?>(null) }
+    val reference = pickedReference ?: preset.initialReferenceDate(
+        applied = current?.takeIf { it.presetId == preset.id }?.referenceDate,
+        today = LocalDate.now(),
+    )
+    var years by remember { mutableStateOf(current?.years ?: 1) }
     var enableAlarms by remember { mutableStateOf(true) }
     var pickDate by remember { mutableStateOf(false) }
 
@@ -125,6 +131,16 @@ fun PresetDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+                Text(stringResource(R.string.preset_period), style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1, 2).forEach { value ->
+                        FilterChip(
+                            selected = years == value,
+                            onClick = { years = value },
+                            label = { Text(stringResource(R.string.preset_years, value)) },
+                        )
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = enableAlarms, onCheckedChange = { enableAlarms = it })
                     Text(stringResource(R.string.preset_alarms), style = MaterialTheme.typography.bodyMedium)
@@ -134,7 +150,7 @@ fun PresetDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(preset, team, reference, enableAlarms) }) {
+            TextButton(onClick = { onApply(preset, team, reference, enableAlarms, years) }) {
                 Text(stringResource(R.string.preset_apply))
             }
         },
@@ -153,7 +169,7 @@ fun PresetDialog(
                 TextButton(
                     onClick = {
                         state.selectedDateMillis?.let {
-                            reference = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                            pickedReference = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
                         }
                         pickDate = false
                     },

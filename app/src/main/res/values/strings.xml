@@ -124,7 +124,7 @@
     <string name="settings_no_upcoming">No upcoming alarms.</string>
     <string name="settings_data">Data</string>
     <string name="settings_clear">Delete all data</string>
-    <string name="settings_clear_confirm">Delete all shifts, assignments and alarms? This cannot be undone.</string>
+    <string name="settings_clear_confirm">Delete all shifts, assignments, personal events and alarms? This cannot be undone.</string>
     <string name="settings_cleared">Data deleted</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version %1$s (build %2$d)</string>
@@ -143,7 +143,7 @@
     <string name="preset_reference_hint">If you don\'t know team A\'s date, choose team A and pick your own day 1.</string>
     <string name="preset_preview">Next 14 days — check that they match your roster</string>
     <string name="preset_alarms">Turn on work alarms (60 min before start)</string>
-    <string name="preset_apply">Fill one year</string>
+    <string name="preset_apply">Fill schedule</string>
     <string name="preset_apply_note">Days you edited by hand are kept.</string>
     <string name="preset_applied">Schedule created</string>
     <string name="export_ics">Export calendar (.ics)</string>
@@ -180,4 +180,20 @@
     <string name="settings_preset_info">%1$d presets · Last sync: %2$s</string>
     <string name="settings_preset_builtin">Built-in defaults</string>
     <string name="settings_preset_reset">Reset downloaded presets</string>
+    <string name="calendar_view_year">Year</string>
+    <string name="calendar_title_year">Yearly calendar</string>
+    <string name="calendar_year_value">%1$d</string>
+    <string name="calendar_year_hours_total">Year total: %1$s</string>
+    <string name="calendar_prev_year">Previous year</string>
+    <string name="calendar_next_year">Next year</string>
+    <string name="calendar_mini_month">Month %1$d</string>
+    <string name="preset_period">Period to fill</string>
+    <string name="preset_years">%1$d yr</string>
+    <string name="event_section">Personal events</string>
+    <string name="event_add">+ Add event</string>
+    <string name="event_new">New event</string>
+    <string name="event_edit">Edit event</string>
+    <string name="event_title">Title (required)</string>
+    <string name="event_use_time">Set a time</string>
+    <string name="event_memo">Memo</string>
 </resources>

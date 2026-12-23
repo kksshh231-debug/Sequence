@@ -2,6 +2,7 @@ package com.shiftmaster.app.shift
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -23,6 +24,8 @@ data class ShiftPreset(
     val defaultTimes: Map<String, ShiftTimes>,
     val labels: Map<String, String>,
     val colorHex: Map<String, String>,
+    /** 프리셋이 권하는 기준일(A조 사이클 1일차). */
+    val defaultReferenceDate: LocalDate? = null,
 ) {
     init {
         require(cycleDays > 0 && sequence.size == cycleDays) { "$id: sequence length must equal cycleDays" }
@@ -35,6 +38,11 @@ data class ShiftPreset(
         // 외부 파일의 잘못된 색상은 근무표를 만들 때 앱을 멈추게 하므로 여기서 거른다.
         colorHex.values.forEach { require(COLOR.matches(it)) { "$id: bad color $it" } }
     }
+
+    /** 기준일 초깃값: 적용 중인 값 → 프리셋 권장값 → 주 단위 패턴이면 이번 주 월요일 → 오늘. */
+    fun initialReferenceDate(applied: LocalDate?, today: LocalDate): LocalDate =
+        applied ?: defaultReferenceDate
+            ?: if (cycleDays % 7 == 0) today.with(DayOfWeek.MONDAY) else today
 
     /** [referenceDate]를 A조 사이클 1일차로 볼 때 [team]의 [date] 근무 코드. */
     fun codeOn(date: LocalDate, team: String, referenceDate: LocalDate): String {
@@ -87,6 +95,7 @@ data class ShiftPreset(
             },
             labels = o.getJSONObject("labels").toMap { obj, key -> obj.getString(key) },
             colorHex = o.getJSONObject("colorHex").toMap { obj, key -> obj.getString(key) },
+            defaultReferenceDate = runCatching { LocalDate.parse(o.optString("defaultReferenceDate")) }.getOrNull(),
         )
 
         private fun minuteOf(text: String): Int {

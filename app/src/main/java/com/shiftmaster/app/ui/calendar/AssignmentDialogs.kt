@@ -1,6 +1,11 @@
 package com.shiftmaster.app.ui.calendar
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.shiftmaster.app.R
 import com.shiftmaster.app.alarm.AlarmPlanner
+import com.shiftmaster.app.data.PersonalEvent
 import com.shiftmaster.app.data.ShiftAssignment
 import com.shiftmaster.app.data.ShiftType
 import com.shiftmaster.app.ui.components.LabeledRow
@@ -70,7 +76,11 @@ fun AssignmentSheet(
     onEdit: (ShiftAssignment) -> Unit,
     onToggleMute: (ShiftAssignment) -> Unit,
     onRemove: (ShiftAssignment, Boolean) -> Unit,
+    events: List<PersonalEvent>,
+    onSaveEvent: (PersonalEvent) -> Unit,
+    onDeleteEvent: (Long) -> Unit,
 ) {
+    var editingEvent by remember { mutableStateOf<PersonalEvent?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var repeatWeekly by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf<ShiftAssignment?>(null) }
@@ -104,6 +114,16 @@ fun AssignmentSheet(
                 Spacer(Modifier.height(12.dp))
             }
 
+            SectionHeader(stringResource(R.string.event_section))
+            events.forEach { event ->
+                EventRow(event = event, onClick = { editingEvent = event })
+                Spacer(Modifier.height(6.dp))
+            }
+            TextButton(onClick = { editingEvent = PersonalEvent(epochDay = date.toEpochDay(), title = "") }) {
+                Text(stringResource(R.string.event_add))
+            }
+            Spacer(Modifier.height(8.dp))
+
             SectionHeader(stringResource(R.string.assignment_add))
             if (shiftTypes.isEmpty()) {
                 Text(
@@ -133,6 +153,21 @@ fun AssignmentSheet(
                 }
             }
         }
+    }
+
+    editingEvent?.let { event ->
+        EventDialog(
+            event = event,
+            onDismiss = { editingEvent = null },
+            onSave = {
+                onSaveEvent(it)
+                editingEvent = null
+            },
+            onDelete = {
+                onDeleteEvent(event.id)
+                editingEvent = null
+            },
+        )
     }
 
     confirmRemove?.let { target ->
@@ -418,5 +453,126 @@ private fun TimeRow(label: String, value: String, onClick: () -> Unit) {
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
         TextButton(onClick = onClick) { Text(value) }
+    }
+}
+
+/** 개인 일정의 점 색. 저장된 값이 잘못됐으면 기본색을 쓴다. */
+internal fun eventColor(event: PersonalEvent): Color = Color(
+    runCatching { android.graphics.Color.parseColor(event.colorHex) }.getOrDefault(0xFF0EA5E9.toInt()),
+)
+
+@Composable
+private fun EventRow(event: PersonalEvent, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(10.dp).background(eventColor(event), CircleShape))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(event.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                val time = event.startMinuteOfDay?.let { start ->
+                    TimeUtils.formatMinuteOfDay(start) +
+                        event.endMinuteOfDay?.let { "–" + TimeUtils.formatMinuteOfDay(it) }.orEmpty()
+                }
+                listOfNotNull(time, event.memo).forEach {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventDialog(
+    event: PersonalEvent,
+    onDismiss: () -> Unit,
+    onSave: (PersonalEvent) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var title by remember { mutableStateOf(event.title) }
+    var memo by remember { mutableStateOf(event.memo.orEmpty()) }
+    var timed by remember { mutableStateOf(event.startMinuteOfDay != null) }
+    var start by remember { mutableStateOf(event.startMinuteOfDay ?: 9 * 60) }
+    var end by remember { mutableStateOf(event.endMinuteOfDay ?: 10 * 60) }
+    var picking by remember { mutableStateOf<Int?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (event.id == 0L) R.string.event_new else R.string.event_edit)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.event_title)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(stringResource(R.string.event_use_time))
+                    Switch(checked = timed, onCheckedChange = { timed = it })
+                }
+                if (timed) {
+                    TimeRow(stringResource(R.string.editor_start), TimeUtils.formatMinuteOfDay(start)) { picking = 0 }
+                    TimeRow(stringResource(R.string.editor_end), TimeUtils.formatMinuteOfDay(end)) { picking = 1 }
+                }
+                OutlinedTextField(
+                    value = memo,
+                    onValueChange = { memo = it },
+                    label = { Text(stringResource(R.string.event_memo)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (event.id != 0L) {
+                    TextButton(onClick = onDelete) {
+                        Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank(),
+                onClick = {
+                    onSave(
+                        event.copy(
+                            title = title,
+                            memo = memo,
+                            startMinuteOfDay = start.takeIf { timed },
+                            endMinuteOfDay = end.takeIf { timed },
+                        ),
+                    )
+                },
+            ) { Text(stringResource(R.string.action_ok)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+
+    picking?.let { target ->
+        TimePickerDialog(
+            title = stringResource(if (target == 0) R.string.editor_start else R.string.editor_end),
+            initialMinuteOfDay = if (target == 0) start else end,
+            onDismiss = { picking = null },
+            onConfirm = {
+                if (target == 0) start = it else end = it
+                picking = null
+            },
+        )
     }
 }

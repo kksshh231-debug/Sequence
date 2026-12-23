@@ -9,6 +9,7 @@ import com.shiftmaster.app.R
 import com.shiftmaster.app.ShiftMasterApplication
 import com.shiftmaster.app.alarm.AlarmPolicy
 import com.shiftmaster.app.data.AppliedPreset
+import com.shiftmaster.app.data.PersonalEvent
 import com.shiftmaster.app.export.IcsEvent
 import com.shiftmaster.app.export.IcsExporter
 import com.shiftmaster.app.export.IcsShare
@@ -44,7 +45,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 
 /** Modo de visualización del calendario: por semanas o por meses. */
-enum class CalendarViewMode { WEEK, MONTH }
+enum class CalendarViewMode { WEEK, MONTH, YEAR }
 
 /** 프리셋 동기화·가져오기의 진행 상태와 결과 문구. */
 data class PresetStatus(val busy: Boolean = false, val message: String? = null, val isError: Boolean = false)
@@ -93,10 +94,34 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
                     val grid = TimeUtils.monthGrid(month.atDay(1))
                     grid.first().minusDays(1) to grid.last().plusDays(1)
                 }
+                CalendarViewMode.YEAR -> LocalDate.of(month.year, 1, 1) to LocalDate.of(month.year, 12, 31)
             }
         }
             .flatMapLatest { (from, to) -> repository.observeAssignments(from, to) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 주·월 화면에 보이는 개인 일정. */
+    val visibleEvents: StateFlow<List<PersonalEvent>> =
+        combine(_weekStart, _month, _viewMode) { start, month, mode ->
+            if (mode == CalendarViewMode.MONTH) {
+                val grid = TimeUtils.monthGrid(month.atDay(1))
+                grid.first() to grid.last()
+            } else {
+                start to start.plusDays(6)
+            }
+        }
+            .flatMapLatest { (from, to) -> repository.observePersonalEvents(from, to) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun savePersonalEvent(event: PersonalEvent) {
+        viewModelScope.launch {
+            if (event.id == 0L) repository.addPersonalEvent(event) else repository.updatePersonalEvent(event)
+        }
+    }
+
+    fun deletePersonalEvent(id: Long) {
+        viewModelScope.launch { repository.deletePersonalEvent(id) }
+    }
 
     private val futureAssignments: StateFlow<List<ShiftAssignment>> =
         revision.map { LocalDate.now() }
@@ -149,6 +174,15 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         val newMonth = _month.value.plusMonths(months)
         _month.value = newMonth
         _weekStart.value = TimeUtils.startOfWeek(newMonth.atDay(1))
+    }
+
+    fun moveYear(years: Long) = moveMonth(years * 12)
+
+    /** 연간 보기에서 고른 달을 월간 보기로 연다. */
+    fun openMonth(month: YearMonth) {
+        _month.value = month
+        _weekStart.value = TimeUtils.startOfWeek(month.atDay(1))
+        _viewMode.value = CalendarViewMode.MONTH
     }
 
     fun goToToday() {
@@ -248,11 +282,11 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun applyPreset(preset: ShiftPreset, team: String, referenceDate: LocalDate, enableAlarms: Boolean) {
+    fun applyPreset(preset: ShiftPreset, team: String, referenceDate: LocalDate, enableAlarms: Boolean, years: Int) {
         viewModelScope.launch {
             val from = LocalDate.now().withDayOfMonth(1)
-            repository.applyPreset(preset, team, referenceDate, from, enableAlarms, exceptionTypes())
-            app.settings.appliedPreset = AppliedPreset(preset.id, team, referenceDate)
+            repository.applyPreset(preset, team, referenceDate, from, enableAlarms, exceptionTypes(), years)
+            app.settings.appliedPreset = AppliedPreset(preset.id, team, referenceDate, years)
             coordinator.rescheduleAll()
             revision.value++
             _messages.emit(app.getString(R.string.preset_applied))
@@ -291,7 +325,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         val applied = app.settings.appliedPreset ?: return null
         val preset = app.presets.value.firstOrNull { it.id == applied.presetId } ?: return null
         val from = LocalDate.now().withDayOfMonth(1)
-        if (date.isBefore(from) || !date.isBefore(from.plusYears(1))) return null
+        if (date.isBefore(from) || !date.isBefore(from.plusYears(applied.years.toLong()))) return null
         val key = "${preset.id}:${preset.codeOn(date, applied.team, applied.referenceDate)}"
         return repository.shiftTypes().firstOrNull { it.presetKey == key }
     }

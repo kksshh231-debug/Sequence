@@ -3,6 +3,7 @@
   "presets": [
     {
       "id": "kia_hyundai_2",
+      "defaultReferenceDate": "2026-12-21",
       "companyOrCategory": "기아·현대",
       "name": "2교대 (주/야 5근 2휴)",
       "cycleDays": 14,

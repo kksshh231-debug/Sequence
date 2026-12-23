@@ -5,7 +5,7 @@ import com.shiftmaster.app.alarm.AlarmPolicy
 import java.time.LocalDate
 
 /** 마지막으로 적용한 프리셋. 색칠을 되돌릴 때 원래 근무를 복원하는 데 쓴다. */
-data class AppliedPreset(val presetId: String, val team: String, val referenceDate: LocalDate)
+data class AppliedPreset(val presetId: String, val team: String, val referenceDate: LocalDate, val years: Int = 1)
 
 /** 작은 설정값 저장소. */
 class AppSettings(context: Context) {
@@ -27,16 +27,18 @@ class AppSettings(context: Context) {
         get() {
             val id = prefs.getString("preset_id", null) ?: return null
             val team = prefs.getString("preset_team", null) ?: return null
-            return AppliedPreset(id, team, LocalDate.ofEpochDay(prefs.getLong("preset_ref", 0L)))
+            val reference = LocalDate.ofEpochDay(prefs.getLong("preset_ref", 0L))
+            return AppliedPreset(id, team, reference, prefs.getInt("preset_years", 1))
         }
         set(value) {
             val editor = prefs.edit()
             if (value == null) {
-                editor.remove("preset_id").remove("preset_team").remove("preset_ref")
+                editor.remove("preset_id").remove("preset_team").remove("preset_ref").remove("preset_years")
             } else {
                 editor.putString("preset_id", value.presetId)
                     .putString("preset_team", value.team)
                     .putLong("preset_ref", value.referenceDate.toEpochDay())
+                    .putInt("preset_years", value.years)
             }
             editor.apply()
         }

@@ -124,7 +124,7 @@
     <string name="settings_no_upcoming">예정된 알람이 없습니다.</string>
     <string name="settings_data">데이터</string>
     <string name="settings_clear">모든 데이터 삭제</string>
-    <string name="settings_clear_confirm">모든 근무·일정·알람을 삭제할까요? 되돌릴 수 없습니다.</string>
+    <string name="settings_clear_confirm">모든 근무·일정·개인 일정·알람을 삭제할까요? 되돌릴 수 없습니다.</string>
     <string name="settings_cleared">데이터를 삭제했습니다</string>
     <string name="settings_about">앱 정보</string>
     <string name="settings_version">버전 %1$s (빌드 %2$d)</string>
@@ -143,7 +143,7 @@
     <string name="preset_reference_hint">A조 기준일을 모르면 A조를 고르고 내 근무 1일차 날짜를 선택하세요.</string>
     <string name="preset_preview">앞으로 14일 — 내 근무표와 같은지 확인하세요</string>
     <string name="preset_alarms">근무 알람 켜기 (출근 60분 전)</string>
-    <string name="preset_apply">1년 치 채우기</string>
+    <string name="preset_apply">근무표 채우기</string>
     <string name="preset_apply_note">직접 고친 날짜는 그대로 남습니다.</string>
     <string name="preset_applied">근무표를 만들었습니다</string>
     <string name="export_ics">캘린더(.ics) 내보내기</string>
@@ -180,4 +180,20 @@
     <string name="settings_preset_info">프리셋 %1$d개 · 마지막 동기화: %2$s</string>
     <string name="settings_preset_builtin">내장 기본값</string>
     <string name="settings_preset_reset">원격 프리셋 초기화</string>
+    <string name="calendar_view_year">연</string>
+    <string name="calendar_title_year">연간 달력</string>
+    <string name="calendar_year_value">%1$d년</string>
+    <string name="calendar_year_hours_total">연 합계: %1$s</string>
+    <string name="calendar_prev_year">이전 해</string>
+    <string name="calendar_next_year">다음 해</string>
+    <string name="calendar_mini_month">%1$d월</string>
+    <string name="preset_period">채우기 기간</string>
+    <string name="preset_years">%1$d년</string>
+    <string name="event_section">개인 일정</string>
+    <string name="event_add">+ 일정 추가</string>
+    <string name="event_new">새 일정</string>
+    <string name="event_edit">일정 수정</string>
+    <string name="event_title">제목 (필수)</string>
+    <string name="event_use_time">시간 지정</string>
+    <string name="event_memo">메모</string>
 </resources>

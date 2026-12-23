@@ -33,7 +33,7 @@ class RemotePresetRepository(
     fun presets(): List<ShiftPreset> = PresetCatalog.load(builtin(), read(remoteFile), read(importedFile))
 
     /** 한 번만 내려받아 캐시를 바꾼다. 받은 프리셋 수를 돌려주며, 실패하면 기존 캐시는 그대로다. */
-    fun sync(): Int = saveRemote(download())
+    fun sync(): Int = saveRemote(fetchRemote())
 
     fun saveRemote(bytes: ByteArray): Int {
         val text = decode(bytes)
@@ -64,11 +64,11 @@ class RemotePresetRepository(
         throw PresetException(PresetException.Reason.INVALID, cause = e)
     }
 
-    private fun download(): ByteArray {
+    private fun fetchRemote(): ByteArray {
         var connection: HttpURLConnection? = null
         try {
             // HTTPS가 아니면 캐스팅에서 실패한다.
-            connection = (URL(url).openConnection() as HttpsURLConnection).apply {
+            connection = (URL(cacheBusted(url, System.currentTimeMillis())).openConnection() as HttpsURLConnection).apply {
                 connectTimeout = TIMEOUT_MILLIS
                 readTimeout = TIMEOUT_MILLIS
                 useCaches = false
@@ -106,6 +106,10 @@ class RemotePresetRepository(
             "https://raw.githubusercontent.com/kksshh231-debug/Sequence/main/app/src/main/assets/presets/korean_shift_presets.json"
         const val MAX_BYTES = 512 * 1024
         private const val TIMEOUT_MILLIS = 8_000
+
+        /** GitHub raw CDN에 남은 이전 응답(약 5분)을 피하려고 매번 다른 주소로 요청한다. */
+        fun cacheBusted(url: String, epochMillis: Long): String =
+            url + (if ('?' in url) "&" else "?") + "t=$epochMillis"
 
         fun readLimited(input: InputStream): ByteArray {
             val out = ByteArrayOutputStream()

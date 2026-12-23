@@ -25,7 +25,7 @@ class ShiftMasterApplication : Application() {
     val database: ShiftDatabase by lazy { ShiftDatabase.get(this) }
 
     val repository: ShiftRepository by lazy {
-        ShiftRepository(database.shiftDao()) { block -> database.withTransaction { block() } }
+        ShiftRepository(database.shiftDao(), database.personalEventDao()) { block -> database.withTransaction { block() } }
     }
 
     val settings: AppSettings by lazy { AppSettings(this) }

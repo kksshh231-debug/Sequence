@@ -239,8 +239,8 @@ fun SettingsScreen(viewModel: ShiftMasterViewModel) {
                 viewModel.clearPresetStatus()
                 showPresets = false
             },
-            onApply = { preset, team, reference, alarms ->
-                viewModel.applyPreset(preset, team, reference, alarms)
+            onApply = { preset, team, reference, alarms, years ->
+                viewModel.applyPreset(preset, team, reference, alarms, years)
                 viewModel.clearPresetStatus()
                 showPresets = false
             },
