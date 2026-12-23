@@ -27,7 +27,13 @@ data class ShiftPreset(
     init {
         require(cycleDays > 0 && sequence.size == cycleDays) { "$id: sequence length must equal cycleDays" }
         require(teamOffsets.isNotEmpty()) { "$id: teamOffsets is empty" }
-        sequence.forEach { ShiftCategory.fromCode(it) }
+        require(id.isNotBlank()) { "preset id is blank" }
+        require(cycleDays <= MAX_CYCLE_DAYS) { "$id: cycleDays is too large" }
+        sequence.forEach {
+            require(ShiftCategory.fromCode(it).isRest || it in defaultTimes) { "$id: no defaultTimes for $it" }
+        }
+        // 외부 파일의 잘못된 색상은 근무표를 만들 때 앱을 멈추게 하므로 여기서 거른다.
+        colorHex.values.forEach { require(COLOR.matches(it)) { "$id: bad color $it" } }
     }
 
     /** [referenceDate]를 A조 사이클 1일차로 볼 때 [team]의 [date] 근무 코드. */
@@ -45,9 +51,27 @@ data class ShiftPreset(
             .toList()
 
     companion object {
-        fun parse(json: String): List<ShiftPreset> {
-            val presets = JSONObject(json).getJSONArray("presets")
-            return (0 until presets.length()).map { fromJson(presets.getJSONObject(it)) }
+        private const val MAX_CYCLE_DAYS = 366
+        private val COLOR = Regex("#[0-9a-fA-F]{6}")
+
+        /**
+         * `{"presets":[...]}` 또는 프리셋 객체 하나를 읽는다. 잘못된 항목은 건너뛰며,
+         * 정상 항목이 하나도 없으면 예외를 던진다.
+         */
+        fun parse(json: String): List<ShiftPreset> = parseEntries(json).map { it.first }
+
+        /** [parse]와 같되, 저장할 수 있도록 원본 JSON 객체를 함께 돌려준다. */
+        internal fun parseEntries(json: String): List<Pair<ShiftPreset, JSONObject>> {
+            val root = JSONObject(json.removePrefix("\uFEFF"))
+            val objects = if (root.has("presets")) {
+                val array = root.getJSONArray("presets")
+                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+            } else {
+                listOf(root)
+            }
+            val valid = objects.mapNotNull { o -> runCatching { fromJson(o) to o }.getOrNull() }
+            require(valid.isNotEmpty()) { "no valid preset" }
+            return valid
         }
 
         private fun fromJson(o: JSONObject): ShiftPreset = ShiftPreset(

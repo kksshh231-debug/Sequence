@@ -68,12 +68,14 @@ jobs:
       - name: Collect APK and checksum
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/Sequence-v0.1.0.apk
-          (cd dist && sha256sum Sequence-v0.1.0.apk > Sequence-v0.1.0.apk.sha256)
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "dist/Sequence-v$VERSION.apk"
+          (cd dist && sha256sum "Sequence-v$VERSION.apk" > "Sequence-v$VERSION.apk.sha256")
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Sequence-v0.1.0
+          name: Sequence-v${{ env.VERSION }}
           path: dist/
           if-no-files-found: error
 

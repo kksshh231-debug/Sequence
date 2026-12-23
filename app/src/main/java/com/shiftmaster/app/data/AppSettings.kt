@@ -41,6 +41,15 @@ class AppSettings(context: Context) {
             editor.apply()
         }
 
+    /** 원격 프리셋을 마지막으로 받은 시각(epoch ms). 받은 적이 없으면 `null`. */
+    var presetSyncedAt: Long?
+        get() = prefs.getLong("preset_synced_at", 0L).takeIf { it > 0L }
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) editor.remove("preset_synced_at") else editor.putLong("preset_synced_at", value)
+            editor.apply()
+        }
+
     /** 지금 AlarmManager에 걸려 있는 알람의 assignment id. 삭제된 일정의 알람도 취소하기 위해 보관한다. */
     var scheduledAlarmIds: Set<Long>
         get() = prefs.getStringSet("scheduled_ids", emptySet()).orEmpty().map { it.toLong() }.toSet()

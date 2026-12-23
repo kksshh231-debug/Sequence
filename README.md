@@ -1,6 +1,6 @@
-# 시퀀스 (Sequence) v0.1.0
+# 시퀀스 (Sequence) v0.2.0
 
-인터넷 없이 쓰는 한국형 교대근무 달력·알람 앱입니다. 패키지 `com.sooma.sequence`, Android 8.0 이상.
+오프라인에서 쓰는 한국형 교대근무 달력·알람 앱입니다. 패키지 `com.sooma.sequence`, Android 8.0 이상.
 
 ## 기능
 - 교대 프리셋 8종(기아·현대 2교대, 4조 2교대 2종, 3조 2교대 2종, 4조 3교대, 3조 1교대, 간호사 3교대) → 조·기준일 선택으로 1년 치 생성
@@ -10,6 +10,13 @@
 - `.ics` 내보내기 (이번 달부터 1년)
 
 근무 시간은 예시 기본값이므로 사업장에 맞게 **근무** 탭에서 고쳐 쓰세요.
+
+## 프리셋 받기·가져오기 (0.2.0)
+
+- **최신 프리셋 받기**: 이 저장소 main의 `korean_shift_presets.json`을 HTTPS로 한 번 내려받습니다. 앱은 버튼을 눌렀을 때만 네트워크를 사용합니다.
+- **JSON 가져오기**: UTF-8 `.json` 파일(512KB 이하). 프리셋 객체 하나 또는 `{"presets":[...]}`.
+- 병합 순서: 내장 ← 원격 캐시 ← 가져온 파일 (같은 `id`는 뒤쪽이 우선).
+- 이미 만든 근무표는 자동으로 바뀌지 않으므로 프리셋을 다시 적용하세요. 앱에 이미 생성된 근무 유형의 시간·색은 그대로 유지됩니다.
 
 ## 프리셋·공휴일 데이터
 - `app/src/main/assets/presets/korean_shift_presets.json` — 필드: `id, companyOrCategory, name, cycleDays, sequence, teamOffsets, defaultTimes, labels, colorHex`.

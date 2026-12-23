@@ -13,7 +13,9 @@ import com.shiftmaster.app.data.ShiftRepository
 import com.shiftmaster.app.holiday.HolidayProvider
 import com.shiftmaster.app.holiday.JsonHolidayProvider
 import com.shiftmaster.app.shift.PresetCatalog
+import com.shiftmaster.app.shift.RemotePresetRepository
 import com.shiftmaster.app.shift.ShiftPreset
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Punto de composición de dependencias de la aplicación (inyección manual, sin frameworks).
@@ -34,7 +36,15 @@ class ShiftMasterApplication : Application() {
         )
     }
 
-    val presets: List<ShiftPreset> by lazy { PresetCatalog.load(this) }
+    val presetRepository: RemotePresetRepository by lazy {
+        RemotePresetRepository(
+            filesDir,
+            { assets.open(PresetCatalog.ASSET).bufferedReader(Charsets.UTF_8).use { it.readText() } },
+        )
+    }
+
+    /** 병합된 프리셋 목록. 동기화·가져오기·초기화 뒤에 갱신한다. */
+    val presets: MutableStateFlow<List<ShiftPreset>> by lazy { MutableStateFlow(presetRepository.presets()) }
 
     val alarmScheduler: AlarmScheduler by lazy { AlarmScheduler(this) }
 

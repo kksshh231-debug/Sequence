@@ -4,13 +4,18 @@ import com.shiftmaster.app.alarm.AlarmPolicy
 import com.shiftmaster.app.export.IcsEvent
 import com.shiftmaster.app.export.IcsExporter
 import com.shiftmaster.app.holiday.JsonHolidayProvider
+import com.shiftmaster.app.shift.PresetCatalog
+import com.shiftmaster.app.shift.PresetException
+import com.shiftmaster.app.shift.RemotePresetRepository
 import com.shiftmaster.app.shift.ShiftCategory
 import com.shiftmaster.app.shift.ShiftPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -140,5 +145,82 @@ class IcsTest {
         assertTrue(ics.contains("DTSTART;VALUE=DATE:20270101\r\nDTEND;VALUE=DATE:20270102\r\n"))
         assertTrue(ics.split("\r\n").all { it.toByteArray(Charsets.UTF_8).size <= 75 })
         assertTrue(ics.replace("\r\n ", "").contains("SUMMARY:연차\\,휴가\\;\\n$long\r\n"))
+    }
+}
+
+private fun presetJson(id: String, name: String = id, color: String = "#112233") =
+    """{"id":"$id","companyOrCategory":"테스트","name":"$name","cycleDays":2,"sequence":["D","O"],""" +
+        """"teamOffsets":{"A":0},"defaultTimes":{"D":{"start":"08:00","end":"17:00"}},""" +
+        """"labels":{"D":"주간","O":"휴무"},"colorHex":{"D":"$color"}}"""
+
+private fun presetList(vararg items: String) = """{"presets":[${items.joinToString(",")}]}"""
+
+class PresetSyncTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val builtin = presetList(presetJson("a", "내장A"), presetJson("b", "내장B"))
+
+    private fun repository() = RemotePresetRepository(folder.root, { builtin })
+
+    private fun names() = repository().presets().map { it.name }
+
+    private fun reasonOf(block: () -> Unit): PresetException.Reason? =
+        try {
+            block()
+            null
+        } catch (e: PresetException) {
+            e.reason
+        }
+
+    @Test
+    fun singleObjectAndArrayBothParse() {
+        assertEquals(listOf("x"), ShiftPreset.parse(presetJson("x")).map { it.id })
+        assertEquals(listOf("x", "y"), ShiftPreset.parse(presetList(presetJson("x"), presetJson("y"))).map { it.id })
+        assertEquals(listOf("x"), ShiftPreset.parse("\uFEFF" + presetJson("x")).map { it.id })
+    }
+
+    @Test
+    fun laterLayersOverrideAndAppend() {
+        val merged = PresetCatalog.load(
+            builtin,
+            presetList(presetJson("b", "원격B"), presetJson("c", "원격C")),
+            presetList(presetJson("c", "가져온C"), presetJson("d", "가져온D")),
+        )
+        assertEquals(listOf("내장A", "원격B", "가져온C", "가져온D"), merged.map { it.name })
+        assertEquals(2, PresetCatalog.load(builtin, "{broken", null).size)
+    }
+
+    @Test
+    fun invalidEntriesAreSkipped() {
+        val json = presetList(presetJson("ok"), presetJson("bad", color = "red"), "{}")
+        assertEquals(listOf("ok"), ShiftPreset.parse(json).map { it.id })
+    }
+
+    @Test
+    fun brokenDownloadKeepsOldCache() {
+        assertEquals(1, repository().saveRemote(presetList(presetJson("c", "원격C")).toByteArray()))
+        listOf("{broken", """{"presets":[]}""", "<html></html>").forEach { body ->
+            assertEquals(PresetException.Reason.INVALID, reasonOf { repository().saveRemote(body.toByteArray()) })
+        }
+        assertEquals(listOf("내장A", "내장B", "원격C"), names())
+    }
+
+    @Test
+    fun importsAccumulateAndSurviveRemoteReset() {
+        repository().saveRemote(presetList(presetJson("c", "원격C")).toByteArray())
+        repository().import(presetJson("d", "가져온D").byteInputStream())
+        repository().import(presetJson("a", "가져온A").byteInputStream())
+        assertEquals(listOf("가져온A", "내장B", "원격C", "가져온D"), names())
+        repository().resetRemote()
+        assertEquals(listOf("가져온A", "내장B", "가져온D"), names())
+    }
+
+    @Test
+    fun oversizedAndNonUtf8InputIsRejected() {
+        val big = ByteArray(RemotePresetRepository.MAX_BYTES + 1) { ' '.code.toByte() }
+        assertEquals(PresetException.Reason.TOO_LARGE, reasonOf { repository().import(big.inputStream()) })
+        val cp949 = presetJson("k", "한글").toByteArray(charset("MS949"))
+        assertEquals(PresetException.Reason.INVALID, reasonOf { repository().import(cp949.inputStream()) })
     }
 }

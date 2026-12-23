@@ -275,12 +275,21 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     }
 
     if (showPresets) {
+        val presets by viewModel.presets.collectAsStateWithLifecycle()
+        val presetStatus by viewModel.presetStatus.collectAsStateWithLifecycle()
         PresetDialog(
-            presets = viewModel.presets,
+            presets = presets,
+            status = presetStatus,
+            onSync = viewModel::syncPresets,
+            onImport = viewModel::importPresets,
             current = viewModel.appliedPreset(),
-            onDismiss = { showPresets = false },
+            onDismiss = {
+                viewModel.clearPresetStatus()
+                showPresets = false
+            },
             onApply = { preset, team, reference, alarms ->
                 viewModel.applyPreset(preset, team, reference, alarms)
+                viewModel.clearPresetStatus()
                 showPresets = false
             },
         )

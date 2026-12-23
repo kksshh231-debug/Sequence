@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- 사용자가 '최신 프리셋 받기'를 눌렀을 때의 단발성 HTTPS 요청에만 사용 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Notificaciones (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Alarmas exactas (Android 12+). En Android 14+ el usuario debe concederlo. -->

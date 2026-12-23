@@ -55,6 +55,8 @@ import com.shiftmaster.app.ui.components.rememberNotificationAllowed
 import com.shiftmaster.app.ui.components.rememberNotificationPermissionRequester
 import com.shiftmaster.app.util.SystemSettings
 import com.shiftmaster.app.util.TimeUtils
+import java.text.DateFormat
+import java.util.Date
 
 /** Ajustes de permisos, programación de alarmas, datos y acerca de. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -69,6 +71,9 @@ fun SettingsScreen(viewModel: ShiftMasterViewModel) {
     var confirmClear by remember { mutableStateOf(false) }
     var showPresets by remember { mutableStateOf(false) }
     val alarmPolicy by viewModel.alarmPolicy.collectAsStateWithLifecycle()
+    val presetList by viewModel.presets.collectAsStateWithLifecycle()
+    val syncedAt by viewModel.presetSyncedAt.collectAsStateWithLifecycle()
+    val presetState by viewModel.presetStatus.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(R.string.settings_title)) })
@@ -82,6 +87,26 @@ fun SettingsScreen(viewModel: ShiftMasterViewModel) {
             SectionHeader(stringResource(R.string.settings_shift_section))
             OutlinedButton(onClick = { showPresets = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.preset_open))
+            }
+            Text(
+                text = stringResource(
+                    R.string.settings_preset_info,
+                    presetList.size,
+                    syncedAt?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
+                        ?: stringResource(R.string.settings_preset_builtin),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = viewModel::resetRemotePresets,
+                enabled = !presetState.busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.settings_preset_reset))
+            }
+            if (!showPresets) {
+                presetState.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             OutlinedButton(onClick = { viewModel.exportIcs(context) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.export_ics))
@@ -202,12 +227,21 @@ fun SettingsScreen(viewModel: ShiftMasterViewModel) {
     }
 
     if (showPresets) {
+        val presets by viewModel.presets.collectAsStateWithLifecycle()
+        val presetStatus by viewModel.presetStatus.collectAsStateWithLifecycle()
         PresetDialog(
-            presets = viewModel.presets,
+            presets = presets,
+            status = presetStatus,
+            onSync = viewModel::syncPresets,
+            onImport = viewModel::importPresets,
             current = viewModel.appliedPreset(),
-            onDismiss = { showPresets = false },
+            onDismiss = {
+                viewModel.clearPresetStatus()
+                showPresets = false
+            },
             onApply = { preset, team, reference, alarms ->
                 viewModel.applyPreset(preset, team, reference, alarms)
+                viewModel.clearPresetStatus()
                 showPresets = false
             },
         )

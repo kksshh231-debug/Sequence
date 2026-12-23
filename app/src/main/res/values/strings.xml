@@ -164,4 +164,20 @@
     <string name="action_close">Close</string>
     <string name="action_ok">OK</string>
     <string name="unknown_shift">Deleted shift</string>
+    <string name="preset_sync">Get latest presets</string>
+    <string name="preset_import">Import JSON</string>
+    <string name="preset_sync_done">Synced %1$d presets</string>
+    <string name="preset_import_done">Imported %1$d presets</string>
+    <string name="preset_reset_done">Downloaded presets were removed</string>
+    <string name="preset_error_network">Check your internet connection.</string>
+    <string name="preset_error_timeout">The server took too long to respond.</string>
+    <string name="preset_error_http">Server error (HTTP %1$d).</string>
+    <string name="preset_error_too_large">The file is larger than 512 KB.</string>
+    <string name="preset_error_invalid">Not a valid preset file (UTF-8 JSON required).</string>
+    <string name="preset_error_storage">Could not save the file.</string>
+    <string name="preset_error_read">Could not read the file.</string>
+    <string name="preset_error_unknown">Something went wrong.</string>
+    <string name="settings_preset_info">%1$d presets · Last sync: %2$s</string>
+    <string name="settings_preset_builtin">Built-in defaults</string>
+    <string name="settings_preset_reset">Reset downloaded presets</string>
 </resources>

@@ -164,4 +164,20 @@
     <string name="action_close">닫기</string>
     <string name="action_ok">확인</string>
     <string name="unknown_shift">삭제된 근무</string>
+    <string name="preset_sync">최신 프리셋 받기</string>
+    <string name="preset_import">JSON 가져오기</string>
+    <string name="preset_sync_done">%1$d개 프리셋 동기화 완료</string>
+    <string name="preset_import_done">%1$d개 프리셋을 가져왔습니다</string>
+    <string name="preset_reset_done">원격 프리셋을 초기화했습니다</string>
+    <string name="preset_error_network">인터넷 연결을 확인해 주세요.</string>
+    <string name="preset_error_timeout">서버 응답이 너무 늦습니다. 잠시 후 다시 시도해 주세요.</string>
+    <string name="preset_error_http">서버 오류입니다 (HTTP %1$d).</string>
+    <string name="preset_error_too_large">파일이 512KB보다 큽니다.</string>
+    <string name="preset_error_invalid">올바른 프리셋 파일이 아닙니다 (UTF-8 JSON 필요).</string>
+    <string name="preset_error_storage">파일을 저장하지 못했습니다.</string>
+    <string name="preset_error_read">파일을 읽지 못했습니다.</string>
+    <string name="preset_error_unknown">알 수 없는 오류가 발생했습니다.</string>
+    <string name="settings_preset_info">프리셋 %1$d개 · 마지막 동기화: %2$s</string>
+    <string name="settings_preset_builtin">내장 기본값</string>
+    <string name="settings_preset_reset">원격 프리셋 초기화</string>
 </resources>

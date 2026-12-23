@@ -1,5 +1,8 @@
 package com.shiftmaster.app.ui.preset
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -31,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.shiftmaster.app.R
 import com.shiftmaster.app.data.AppliedPreset
 import com.shiftmaster.app.shift.ShiftPreset
+import com.shiftmaster.app.ui.PresetStatus
 import com.shiftmaster.app.util.TimeUtils
 import java.time.Instant
 import java.time.LocalDate
@@ -41,12 +46,21 @@ import java.time.ZoneOffset
 @Composable
 fun PresetDialog(
     presets: List<ShiftPreset>,
+    status: PresetStatus,
+    onSync: () -> Unit,
+    onImport: (Uri) -> Unit,
     current: AppliedPreset?,
     onDismiss: () -> Unit,
     onApply: (ShiftPreset, String, LocalDate, Boolean) -> Unit,
 ) {
-    var preset by remember { mutableStateOf(presets.firstOrNull { it.id == current?.presetId } ?: presets.first()) }
-    var team by remember { mutableStateOf(current?.team ?: preset.teamOffsets.keys.first()) }
+    // id만 기억해야 동기화로 내용이 바뀐 프리셋이 바로 반영된다.
+    var presetId by remember { mutableStateOf(current?.presetId) }
+    val preset = presets.firstOrNull { it.id == presetId } ?: presets.first()
+    var pickedTeam by remember { mutableStateOf(current?.team) }
+    val team = pickedTeam?.takeIf { it in preset.teamOffsets } ?: preset.teamOffsets.keys.first()
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(onImport)
+    }
     var reference by remember { mutableStateOf(current?.referenceDate ?: LocalDate.now()) }
     var enableAlarms by remember { mutableStateOf(true) }
     var pickDate by remember { mutableStateOf(false) }
@@ -56,15 +70,32 @@ fun PresetDialog(
         title = { Text(stringResource(R.string.preset_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onSync, enabled = !status.busy) {
+                        Text(stringResource(R.string.preset_sync))
+                    }
+                    OutlinedButton(
+                        // 일부 메신저·파일 앱은 .json을 octet-stream으로 알려 준다. 내용은 읽은 뒤 검증한다.
+                        onClick = {
+                            importLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+                        },
+                        enabled = !status.busy,
+                    ) { Text(stringResource(R.string.preset_import)) }
+                }
+                if (status.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                status.message?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (status.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
                 Text(stringResource(R.string.preset_pattern), style = MaterialTheme.typography.titleSmall)
                 presets.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         RadioButton(
                             selected = item.id == preset.id,
-                            onClick = {
-                                preset = item
-                                if (team !in item.teamOffsets) team = item.teamOffsets.keys.first()
-                            },
+                            onClick = { presetId = item.id },
                         )
                         Text("${item.companyOrCategory} · ${item.name}", style = MaterialTheme.typography.bodyMedium)
                     }
@@ -77,7 +108,7 @@ fun PresetDialog(
                     preset.teamOffsets.keys.forEach { key ->
                         FilterChip(
                             selected = key == team,
-                            onClick = { team = key },
+                            onClick = { pickedTeam = key },
                             label = { Text(stringResource(R.string.preset_team_value, key)) },
                         )
                     }
