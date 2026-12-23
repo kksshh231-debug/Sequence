@@ -56,8 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -278,6 +280,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 val wideLayout = maxWidth >= 720.dp
                 if (wideLayout) {
                     WideWeekGrid(
+                        eventsByDay = eventsByDay,
                         holidayName = viewModel::holidayName,
                         alarmAllowed = viewModel::alarmAllowed,
                         weekDates = weekDates,
@@ -289,6 +292,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                     )
                 } else {
                     CompactWeekList(
+                        eventsByDay = eventsByDay,
                         holidayName = viewModel::holidayName,
                         alarmAllowed = viewModel::alarmAllowed,
                         weekDates = weekDates,
@@ -522,6 +526,7 @@ private fun WideWeekGrid(
     alarmAllowed: (ShiftType, LocalDate) -> Boolean,
     weekDates: List<LocalDate>,
     assignmentsByDay: Map<Long, List<ShiftAssignment>>,
+    eventsByDay: Map<Long, List<PersonalEvent>>,
     shiftsById: Map<Long, ShiftType>,
     onAddToDay: (LocalDate) -> Unit,
     onOpenAssignment: (ShiftAssignment) -> Unit,
@@ -557,6 +562,9 @@ private fun WideWeekGrid(
                         showWeekdayHeader = true,
                     )
                 }
+                eventsByDay[date.toEpochDay()].orEmpty().forEach { event ->
+                    EventLine(event, onClick = { onAddToDay(date) }, modifier = Modifier.padding(bottom = 6.dp))
+                }
                 OutlinedButton(
                     onClick = { onAddToDay(date) },
                     modifier = Modifier.fillMaxWidth(),
@@ -575,6 +583,7 @@ private fun CompactWeekList(
     alarmAllowed: (ShiftType, LocalDate) -> Boolean,
     weekDates: List<LocalDate>,
     assignmentsByDay: Map<Long, List<ShiftAssignment>>,
+    eventsByDay: Map<Long, List<PersonalEvent>>,
     shiftsById: Map<Long, ShiftType>,
     onAddToDay: (LocalDate) -> Unit,
     onOpenAssignment: (ShiftAssignment) -> Unit,
@@ -594,6 +603,7 @@ private fun CompactWeekList(
                 alarmAllowed = alarmAllowed,
                 isToday = date == today,
                 assignments = dayAssignments,
+                events = eventsByDay[date.toEpochDay()].orEmpty(),
                 shiftsById = shiftsById,
                 onAdd = { onAddToDay(date) },
                 onOpenAssignment = onOpenAssignment,
@@ -642,6 +652,12 @@ private fun MonthGrid(
             }
         }
         weeks.forEach { week ->
+            // 일정·공휴일이 많은 주만 키워서 글자가 잘리지 않게 한다. sp 기준이라 큰 글꼴도 따라간다.
+            val lines = week.maxOf { date ->
+                val count = eventsByDay[date.toEpochDay()].orEmpty().size
+                minOf(count, MAX_CELL_EVENTS + 1) + if (holidayName(date) != null) 1 else 0
+            }
+            val height = with(LocalDensity.current) { (36 + lines * 14).sp.toDp() }.coerceAtLeast(72.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -661,7 +677,7 @@ private fun MonthGrid(
                                 .any { it.shiftTypeId == paintShiftId },
                         events = eventsByDay[date.toEpochDay()].orEmpty(),
                         onClick = { onDayClick(date) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).height(height),
                     )
                 }
             }
@@ -684,117 +700,136 @@ private fun MonthCell(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(8.dp)
-    val cellModifier = modifier
-        .height(72.dp)
-        .then(
+    val bandColors = assignments.map { assignment ->
+        shiftsById[assignment.shiftTypeId]?.colorArgb?.let { Color(it) } ?: Color(0xFF64748B)
+    }
+    val red = holiday != null || date.dayOfWeek == DayOfWeek.SUNDAY
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = when {
+            assignments.isNotEmpty() -> Color.Transparent
+            isToday -> MaterialTheme.colorScheme.primaryContainer
+            inMonth -> MaterialTheme.colorScheme.surface
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        },
+        modifier = modifier.then(
             if (paintTarget || isToday) {
                 Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
             } else {
                 Modifier
             },
-        )
-
-    // Día sin turnos: solo el número.
-    if (assignments.isEmpty()) {
-        val container = when {
-            isToday -> MaterialTheme.colorScheme.primaryContainer
-            inMonth -> MaterialTheme.colorScheme.surface
-            else -> MaterialTheme.colorScheme.surfaceVariant
-        }
-        Surface(
-            onClick = onClick,
-            shape = shape,
-            color = container,
-            modifier = cellModifier,
-        ) {
-            Box(Modifier.fillMaxSize()) {
-            CellFooter(holiday, events, Modifier.align(Alignment.BottomCenter))
-            Text(
-                text = date.dayOfMonth.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                color = when {
-                    holiday != null || date.dayOfWeek == DayOfWeek.SUNDAY -> HolidayRed
-                    isToday -> MaterialTheme.colorScheme.primary
-                    inMonth -> MaterialTheme.colorScheme.onSurface
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
-            )
-            }
-        }
-        return
-    }
-
-    // Día con turnos: toda la celda se pinta con el color del turno y muestra su nombre.
-    val bandColors = assignments.map { assignment ->
-        shiftsById[assignment.shiftTypeId]?.colorArgb?.let { Color(it) } ?: Color(0xFF64748B)
-    }
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = Color.Transparent,
-        modifier = cellModifier,
+        ),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                assignments.forEachIndexed { index, assignment ->
-                    val background = bandColors[index]
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(background),
-                        contentAlignment = Alignment.Center,
-                    ) {
+        Box(Modifier.fillMaxSize()) {
+            // 근무가 있는 날은 칸 전체를 근무 색으로 나눠 칠한다.
+            Row(Modifier.fillMaxSize()) {
+                bandColors.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(it)) }
+            }
+            // 날짜 → 근무 이름 → 공휴일·개인 일정 순으로 쌓아 서로 겹치지 않게 한다.
+            Column(Modifier.fillMaxSize().padding(2.dp)) {
+                Text(
+                    text = date.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    lineHeight = 14.sp,
+                    fontWeight = if (isToday || assignments.isNotEmpty()) FontWeight.Bold else FontWeight.Normal,
+                    color = when {
+                        red -> HolidayRed
+                        assignments.isNotEmpty() -> contrastingTextColor(bandColors.first()).copy(alpha = 0.85f)
+                        isToday -> MaterialTheme.colorScheme.primary
+                        inMonth -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    // 근무 색 위에서도 빨간 날짜가 보이도록 흰 바탕을 깐다.
+                    modifier = Modifier
+                        .background(
+                            if (red && assignments.isNotEmpty()) Color.White else Color.Transparent,
+                            RoundedCornerShape(4.dp),
+                        )
+                        .padding(horizontal = 2.dp),
+                )
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    assignments.forEachIndexed { index, assignment ->
                         Text(
                             text = shiftsById[assignment.shiftTypeId]?.name
                                 ?: stringResource(R.string.unknown_shift),
                             style = MaterialTheme.typography.labelSmall,
-                            color = contrastingTextColor(background),
+                            lineHeight = 14.sp,
+                            color = contrastingTextColor(bandColors[index]),
                             textAlign = TextAlign.Center,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 12.dp),
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
+                if (holiday != null) HolidayLabel(holiday, Modifier.align(Alignment.CenterHorizontally))
+                events.take(MAX_CELL_EVENTS).forEach { CellEvent(it) }
+                if (events.size > MAX_CELL_EVENTS) {
+                    Text(
+                        text = "+${events.size - MAX_CELL_EVENTS}",
+                        fontSize = 9.sp,
+                        lineHeight = 12.sp,
+                        color = Color(0xFF11181C),
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 3.dp),
+                    )
+                }
             }
-            val red = holiday != null || date.dayOfWeek == DayOfWeek.SUNDAY
-            Text(
-                text = date.dayOfMonth.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (red) HolidayRed else contrastingTextColor(bandColors.first()).copy(alpha = 0.85f),
-                // 근무 색 위에서도 빨간 날짜가 보이도록 흰 바탕을 깐다.
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 2.dp, top = 2.dp)
-                    .background(if (red) Color.White else Color.Transparent, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 2.dp),
-            )
-            CellFooter(holiday, events, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
 
-/** 셀 하단: 공휴일 이름과 개인 일정 개수 배지. */
+private const val MAX_CELL_EVENTS = 2
+
+/** 월간 칸의 일정 한 줄: 색 세로 바 + 옅은 배경의 제목. */
 @Composable
-private fun CellFooter(holiday: String?, events: List<PersonalEvent>, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (holiday != null) HolidayLabel(holiday)
-        if (events.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(6.dp).background(eventColor(events.first()), CircleShape))
-                Spacer(Modifier.width(3.dp))
-                Text(events.size.toString(), style = MaterialTheme.typography.labelSmall, color = Color(0xFF11181C))
-            }
-        }
+private fun CellEvent(event: PersonalEvent) {
+    val color = eventColor(event)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 1.dp)
+            .background(lerp(Color.White, color, 0.18f), RoundedCornerShape(3.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(2.dp).height(10.dp).background(color))
+        Text(
+            text = event.title,
+            fontSize = 9.sp,
+            lineHeight = 12.sp,
+            color = Color(0xFF11181C),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
+
+/** 주 보기의 일정 한 줄: 색 점 + 시간 + 제목. */
+@Composable
+private fun EventLine(event: PersonalEvent, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val time = event.startMinuteOfDay?.let { start ->
+        TimeUtils.formatMinuteOfDay(start) +
+            event.endMinuteOfDay?.let { "–" + TimeUtils.formatMinuteOfDay(it) }.orEmpty()
+    }
+    Row(
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).background(eventColor(event), CircleShape))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = listOfNotNull(event.title, time).joinToString(" "),
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -904,6 +939,7 @@ private fun DayCard(
     alarmAllowed: (ShiftType, LocalDate) -> Boolean,
     isToday: Boolean,
     assignments: List<ShiftAssignment>,
+    events: List<PersonalEvent>,
     shiftsById: Map<Long, ShiftType>,
     onAdd: () -> Unit,
     onOpenAssignment: (ShiftAssignment) -> Unit,
@@ -979,6 +1015,7 @@ private fun DayCard(
                         )
                     }
                 }
+                events.forEach { event -> EventLine(event, onClick = onAdd) }
             }
             IconButton(onClick = onAdd) {
                 Icon(

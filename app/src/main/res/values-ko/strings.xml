@@ -196,4 +196,5 @@
     <string name="event_title">제목 (필수)</string>
     <string name="event_use_time">시간 지정</string>
     <string name="event_memo">메모</string>
+    <string name="event_color">색상</string>
 </resources>

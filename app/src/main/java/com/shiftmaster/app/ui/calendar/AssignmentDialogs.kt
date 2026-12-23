@@ -1,5 +1,13 @@
 package com.shiftmaster.app.ui.calendar
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
@@ -506,6 +514,7 @@ private fun EventDialog(
     var start by remember { mutableStateOf(event.startMinuteOfDay ?: 9 * 60) }
     var end by remember { mutableStateOf(event.endMinuteOfDay ?: 10 * 60) }
     var picking by remember { mutableStateOf<Int?>(null) }
+    var colorHex by remember { mutableStateOf(event.colorHex ?: EVENT_COLORS.first()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -537,6 +546,7 @@ private fun EventDialog(
                     label = { Text(stringResource(R.string.event_memo)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                EventColorPicker(selected = colorHex, onSelect = { colorHex = it })
                 if (event.id != 0L) {
                     TextButton(onClick = onDelete) {
                         Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
@@ -552,6 +562,7 @@ private fun EventDialog(
                         event.copy(
                             title = title,
                             memo = memo,
+                            colorHex = colorHex,
                             startMinuteOfDay = start.takeIf { timed },
                             endMinuteOfDay = end.takeIf { timed },
                         ),
@@ -574,5 +585,51 @@ private fun EventDialog(
                 picking = null
             },
         )
+    }
+}
+
+/** 개인 일정에 고를 수 있는 색. 첫 값이 기본색이다. */
+private val EVENT_COLORS = listOf(
+    "#0EA5E9", "#EF4444", "#F97316", "#F59E0B", "#22C55E", "#8B5CF6", "#EC4899", "#64748B",
+)
+
+@Composable
+private fun EventColorPicker(selected: String, onSelect: (String) -> Unit) {
+    val label = stringResource(R.string.event_color)
+    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        EVENT_COLORS.forEachIndexed { index, hex ->
+            val color = Color(android.graphics.Color.parseColor(hex))
+            val isSelected = hex.equals(selected, ignoreCase = true)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .aspectRatio(1f)
+                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(hex) })
+                    .semantics { contentDescription = "$label ${index + 1}" }
+                    .then(
+                        if (isSelected) {
+                            Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(4.dp)
+                    .background(color, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isSelected) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = if (color.luminance() > 0.4f) Color.Black else Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
     }
 }

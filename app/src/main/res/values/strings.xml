@@ -196,4 +196,5 @@
     <string name="event_title">Title (required)</string>
     <string name="event_use_time">Set a time</string>
     <string name="event_memo">Memo</string>
+    <string name="event_color">Color</string>
 </resources>

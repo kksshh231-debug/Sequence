@@ -1,4 +1,4 @@
-# 시퀀스 (Sequence) v0.3.0
+# 시퀀스 (Sequence) v0.3.1
 
 오프라인에서 쓰는 한국형 교대근무 달력·알람 앱입니다. 패키지 `com.sooma.sequence`, Android 8.0 이상.
 
