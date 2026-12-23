@@ -343,6 +343,474 @@
         "O": "#22C55E",
         "N": "#4F46E5"
       }
+    },
+    {
+      "id": "samsung_semi_4t3s_ex",
+      "companyOrCategory": "반도체·삼성(예시)",
+      "name": "4조 3교대 (6근 2휴 · 24일)",
+      "cycleDays": 24,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "D",
+        "D",
+        "D",
+        "O",
+        "O",
+        "E",
+        "E",
+        "E",
+        "E",
+        "E",
+        "E",
+        "O",
+        "O",
+        "N",
+        "N",
+        "N",
+        "N",
+        "N",
+        "N",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 6,
+        "C": 12,
+        "D": 18
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "06:00",
+          "end": "14:00"
+        },
+        "E": {
+          "start": "14:00",
+          "end": "22:00"
+        },
+        "N": {
+          "start": "22:00",
+          "end": "06:00"
+        }
+      },
+      "labels": {
+        "D": "오전",
+        "E": "오후",
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "E": "#F97316",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "sk_hynix_4t3s_ex",
+      "companyOrCategory": "반도체·하이닉스(예시)",
+      "name": "4조 3교대 (주·야·오 · 8일)",
+      "cycleDays": 8,
+      "sequence": [
+        "D",
+        "D",
+        "N",
+        "N",
+        "E",
+        "E",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4,
+        "D": 6
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "06:00",
+          "end": "14:00"
+        },
+        "E": {
+          "start": "14:00",
+          "end": "22:00"
+        },
+        "N": {
+          "start": "22:00",
+          "end": "06:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "E": "오후",
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "E": "#F97316",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "posco_4t2s_ex",
+      "companyOrCategory": "철강·포스코(예시)",
+      "name": "4조 2교대 (주주야야휴4 · 8일)",
+      "cycleDays": 8,
+      "sequence": [
+        "D",
+        "D",
+        "N",
+        "N",
+        "O",
+        "O",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4,
+        "D": 6
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "N": {
+          "start": "19:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "petrochem_4t3s_ex",
+      "companyOrCategory": "석유화학·정유(예시)",
+      "name": "4조 3교대 (주3 휴1 오3 휴1 야3 휴1)",
+      "cycleDays": 12,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "O",
+        "E",
+        "E",
+        "E",
+        "O",
+        "N",
+        "N",
+        "N",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 3,
+        "C": 6,
+        "D": 9
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "E": {
+          "start": "15:00",
+          "end": "23:00"
+        },
+        "N": {
+          "start": "23:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "E": "오후",
+        "N": "야간",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "E": "#F97316",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "police_4t2s_ex",
+      "companyOrCategory": "경찰·지구대(예시)",
+      "name": "4조 2교대 (주야비휴 · 4일)",
+      "cycleDays": 4,
+      "sequence": [
+        "D",
+        "N",
+        "B",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 1,
+        "C": 2,
+        "D": 3
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "08:00",
+          "end": "20:00"
+        },
+        "N": {
+          "start": "20:00",
+          "end": "08:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "B": "비번",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#0EA5E9",
+        "N": "#4F46E5",
+        "B": "#64748B",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "fire_21d_ex",
+      "companyOrCategory": "소방·21주기(예시)",
+      "name": "주주주주주비휴 · 당비당비당비휴 (21일)",
+      "cycleDays": 21,
+      "sequence": [
+        "D",
+        "D",
+        "D",
+        "D",
+        "D",
+        "O",
+        "O",
+        "N",
+        "B",
+        "N",
+        "B",
+        "N",
+        "B",
+        "O",
+        "S",
+        "B",
+        "S",
+        "B",
+        "S",
+        "B",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 7,
+        "C": 14
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "09:00",
+          "end": "18:00"
+        },
+        "N": {
+          "start": "18:00",
+          "end": "09:00"
+        },
+        "S": {
+          "start": "09:00",
+          "end": "09:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "S": "당번",
+        "B": "비번",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "S": "#DC2626",
+        "B": "#64748B",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "kepco_5t3s_ex",
+      "companyOrCategory": "발전·공기업(예시)",
+      "name": "5조 3교대 (주주오오야야휴4 · 10일)",
+      "cycleDays": 10,
+      "sequence": [
+        "D",
+        "D",
+        "E",
+        "E",
+        "N",
+        "N",
+        "O",
+        "O",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4,
+        "D": 6,
+        "E": 8
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "15:00"
+        },
+        "E": {
+          "start": "15:00",
+          "end": "23:00"
+        },
+        "N": {
+          "start": "23:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "초번",
+        "E": "중번",
+        "N": "말번",
+        "O": "휴무"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "E": "#F97316",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
+    },
+    {
+      "id": "korail_3t2s_ex",
+      "companyOrCategory": "철도·지하철(예시)",
+      "name": "3조 2교대 (주주야야비비 · 6일)",
+      "cycleDays": 6,
+      "sequence": [
+        "D",
+        "D",
+        "N",
+        "N",
+        "B",
+        "B"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "09:00",
+          "end": "18:00"
+        },
+        "N": {
+          "start": "18:00",
+          "end": "09:00"
+        }
+      },
+      "labels": {
+        "D": "주간",
+        "N": "야간",
+        "B": "비번"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "B": "#64748B"
+      }
+    },
+    {
+      "id": "security_2t1s_ex",
+      "companyOrCategory": "보안·경비(예시)",
+      "name": "2조 격일제 (당번·비번 · 2일)",
+      "cycleDays": 2,
+      "sequence": [
+        "S",
+        "B"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 1
+      },
+      "defaultTimes": {
+        "S": {
+          "start": "07:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "S": "당번",
+        "B": "비번"
+      },
+      "colorHex": {
+        "S": "#DC2626",
+        "B": "#64748B"
+      }
+    },
+    {
+      "id": "hospital_4t2s_ex",
+      "companyOrCategory": "병원·간호(예시)",
+      "name": "4조 2교대 (12시간 D/N · 8일)",
+      "cycleDays": 8,
+      "sequence": [
+        "D",
+        "D",
+        "N",
+        "N",
+        "O",
+        "O",
+        "O",
+        "O"
+      ],
+      "teamOffsets": {
+        "A": 0,
+        "B": 2,
+        "C": 4,
+        "D": 6
+      },
+      "defaultTimes": {
+        "D": {
+          "start": "07:00",
+          "end": "19:00"
+        },
+        "N": {
+          "start": "19:00",
+          "end": "07:00"
+        }
+      },
+      "labels": {
+        "D": "DAY",
+        "N": "NIGHT",
+        "O": "OFF"
+      },
+      "colorHex": {
+        "D": "#F59E0B",
+        "N": "#4F46E5",
+        "O": "#22C55E"
+      }
     }
   ]
 }
