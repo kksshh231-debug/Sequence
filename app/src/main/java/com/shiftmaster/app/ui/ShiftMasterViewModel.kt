@@ -1,13 +1,22 @@
 package com.shiftmaster.app.ui
 
 import android.app.Application
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.shiftmaster.app.R
 import com.shiftmaster.app.ShiftMasterApplication
 import com.shiftmaster.app.alarm.AlarmPolicy
+import com.shiftmaster.app.calendar.DeviceCalendar
+import com.shiftmaster.app.calendar.SearchHit
+import com.shiftmaster.app.calendar.SystemEvent
+import com.shiftmaster.app.calendar.copyEntry
+import com.shiftmaster.app.calendar.defaultSelection
+import com.shiftmaster.app.calendar.groupByDay
+import com.shiftmaster.app.calendar.searchEvents
 import com.shiftmaster.app.data.AppliedPreset
 import com.shiftmaster.app.data.PersonalEvent
 import com.shiftmaster.app.export.IcsEvent
@@ -35,6 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,6 +56,15 @@ import java.time.ZoneId
 
 /** Modo de visualización del calendario: por semanas o por meses. */
 enum class CalendarViewMode { WEEK, MONTH, YEAR }
+
+/** 시스템 캘린더 연동 상태. [revision]이 바뀌면 일정을 다시 조회한다. */
+data class CalendarLink(
+    val enabled: Boolean,
+    val canRead: Boolean = false,
+    val calendars: List<DeviceCalendar> = emptyList(),
+    val selected: Set<Long> = emptySet(),
+    val revision: Int = 0,
+)
 
 /** 프리셋 동기화·가져오기의 진행 상태와 결과 문구. */
 data class PresetStatus(val busy: Boolean = false, val message: String? = null, val isError: Boolean = false)
@@ -112,6 +131,133 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         }
             .flatMapLatest { (from, to) -> repository.observePersonalEvents(from, to) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // ------------------------------------------------------- 시스템 캘린더(읽기)
+
+    private val _calendarLink = MutableStateFlow(CalendarLink(enabled = app.settings.systemCalendarEnabled))
+    val calendarLink: StateFlow<CalendarLink> = _calendarLink.asStateFlow()
+
+    /** 주·월 화면에 보이는 외부 일정(날짜별). */
+    val systemEvents: StateFlow<Map<Long, List<SystemEvent>>> =
+        combine(_weekStart, _month, _viewMode, _calendarLink) { start, month, mode, link ->
+            val range = if (mode == CalendarViewMode.MONTH) {
+                val grid = TimeUtils.monthGrid(month.atDay(1))
+                grid.first() to grid.last()
+            } else {
+                start to start.plusDays(6)
+            }
+            range to link
+        }
+            .mapLatest { (range, link) ->
+                val (from, to) = range
+                groupByDay(readSystemEvents(from, to, link), from, to, ZoneId.systemDefault())
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private suspend fun readSystemEvents(from: LocalDate, to: LocalDate, link: CalendarLink): List<SystemEvent> {
+        if (!link.enabled || !link.canRead) return emptyList()
+        // 권한이 방금 해제됐거나 제공자가 실패해도 앱의 나머지는 그대로 동작해야 한다.
+        return withContext(Dispatchers.IO) {
+            runCatching { app.systemCalendar.queryInstances(from, to, link.selected) }.getOrDefault(emptyList())
+        }
+    }
+
+    private fun canReadCalendar() =
+        app.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+    /** 권한과 캘린더 목록을 다시 읽고 화면의 외부 일정을 새로 조회한다. */
+    fun refreshCalendars() {
+        viewModelScope.launch {
+            val canRead = canReadCalendar()
+            val calendars = if (canRead) {
+                withContext(Dispatchers.IO) {
+                    runCatching { app.systemCalendar.queryCalendars() }.getOrDefault(emptyList())
+                }
+            } else {
+                emptyList()
+            }
+            val enabled = app.settings.systemCalendarEnabled
+            var selected = app.settings.systemCalendarIds
+            if (selected == null && enabled && calendars.isNotEmpty()) {
+                selected = defaultSelection(calendars)
+                app.settings.systemCalendarIds = selected
+            }
+            _calendarLink.value = CalendarLink(
+                enabled, canRead, calendars, selected.orEmpty(), _calendarLink.value.revision + 1,
+            )
+        }
+    }
+
+    fun setCalendarEnabled(enabled: Boolean) {
+        app.settings.systemCalendarEnabled = enabled
+        refreshCalendars()
+    }
+
+    fun selectCalendar(id: Long, selected: Boolean) {
+        val ids = _calendarLink.value.selected.let { if (selected) it + id else it - id }
+        app.settings.systemCalendarIds = ids
+        _calendarLink.value = _calendarLink.value.copy(selected = ids)
+    }
+
+    /** [calendarId]가 `null`이면 앱 전용 로컬 캘린더에 쓴다. 이번 달 1일부터 [months]개월. */
+    fun copyShiftsToCalendar(calendarId: Long?, months: Int) {
+        viewModelScope.launch {
+            val from = LocalDate.now().withDayOfMonth(1)
+            val to = from.plusMonths(months.toLong()).minusDays(1)
+            val message = try {
+                val zone = ZoneId.systemDefault()
+                val entries = shiftEvents(from, to).map { copyEntry(it, zone) }
+                if (entries.isEmpty()) {
+                    app.getString(R.string.export_ics_empty)
+                } else {
+                    val count = withContext(Dispatchers.IO) {
+                        val target = calendarId ?: app.systemCalendar.ensureShiftCalendar()
+                        app.systemCalendar.copyShifts(target, from, to, entries)
+                    }
+                    app.getString(R.string.syscal_copied, count)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                app.getString(R.string.syscal_copy_failed)
+            }
+            _messages.emit(message)
+            refreshCalendars()
+        }
+    }
+
+    // ------------------------------------------------------------------ 검색
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _searchCorpus = MutableStateFlow(emptyList<PersonalEvent>() to emptyList<SystemEvent>())
+
+    val searchHits: StateFlow<List<SearchHit>> =
+        combine(_searchQuery, _searchCorpus) { query, (personal, external) ->
+            searchEvents(query, personal, external, LocalDate.now(), ZoneId.systemDefault())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    /** 검색 창을 열 때 한 번 읽는다. 외부 일정은 지난 1년부터 앞으로 2년까지. */
+    fun openSearch() {
+        _searchQuery.value = ""
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            val personal = repository.personalEvents(today.minusYears(10), today.plusYears(10))
+            val external = readSystemEvents(today.minusYears(1), today.plusYears(2), _calendarLink.value)
+            _searchCorpus.value = personal to external
+        }
+    }
+
+    fun goToDate(date: LocalDate) {
+        _weekStart.value = TimeUtils.startOfWeek(date)
+        _month.value = YearMonth.from(date)
+        if (_viewMode.value == CalendarViewMode.YEAR) _viewMode.value = CalendarViewMode.MONTH
+    }
 
     fun savePersonalEvent(event: PersonalEvent) {
         viewModelScope.launch {
@@ -330,13 +476,11 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
         return repository.shiftTypes().firstOrNull { it.presetKey == key }
     }
 
-    /** 이번 달 1일부터 1년 치 근무를 .ics 문자열로 만든다. 일정이 없으면 `null`. */
-    private suspend fun buildIcs(): String? {
-        val from = LocalDate.now().withDayOfMonth(1)
-        val to = from.plusYears(1).minusDays(1)
+    /** [from]~[to]의 근무를 내보내기용 목록으로 만든다. */
+    private suspend fun shiftEvents(from: LocalDate, to: LocalDate): List<IcsEvent> {
         repository.materializePatterns(from, to)
         val types = repository.shiftTypes().associateBy { it.id }
-        val events = repository.assignmentsBetween(from, to).mapNotNull { assignment ->
+        return repository.assignmentsBetween(from, to).mapNotNull { assignment ->
             val shift = types[assignment.shiftTypeId] ?: return@mapNotNull null
             IcsEvent(
                 uid = "${assignment.epochDay}-${assignment.shiftTypeId}-${assignment.id}@sequence.sooma.com",
@@ -347,6 +491,12 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
                 description = assignment.note,
             )
         }
+    }
+
+    /** 이번 달 1일부터 1년 치 근무를 .ics 문자열로 만든다. 일정이 없으면 `null`. */
+    private suspend fun buildIcs(): String? {
+        val from = LocalDate.now().withDayOfMonth(1)
+        val events = shiftEvents(from, from.plusYears(1).minusDays(1))
         if (events.isEmpty()) return null
         return IcsExporter.build(events, ZoneId.systemDefault(), Instant.now())
     }

@@ -4,6 +4,9 @@
 
     <!-- 사용자가 '최신 프리셋 받기'를 눌렀을 때의 단발성 HTTPS 요청에만 사용 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 시스템 캘린더 연동. 사용자가 켜거나 교대근무를 복사할 때만 런타임에 요청 -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Notificaciones (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Alarmas exactas (Android 12+). En Android 14+ el usuario debe concederlo. -->

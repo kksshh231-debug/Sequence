@@ -7,6 +7,7 @@ import com.shiftmaster.app.alarm.AlarmCoordinator
 import com.shiftmaster.app.alarm.AlarmNotifications
 import com.shiftmaster.app.alarm.AlarmRescheduleWorker
 import com.shiftmaster.app.alarm.AlarmScheduler
+import com.shiftmaster.app.calendar.SystemCalendarRepository
 import com.shiftmaster.app.data.AppSettings
 import com.shiftmaster.app.data.ShiftDatabase
 import com.shiftmaster.app.data.ShiftRepository
@@ -27,6 +28,8 @@ class ShiftMasterApplication : Application() {
     val repository: ShiftRepository by lazy {
         ShiftRepository(database.shiftDao(), database.personalEventDao()) { block -> database.withTransaction { block() } }
     }
+
+    val systemCalendar: SystemCalendarRepository by lazy { SystemCalendarRepository(contentResolver, packageName) }
 
     val settings: AppSettings by lazy { AppSettings(this) }
 

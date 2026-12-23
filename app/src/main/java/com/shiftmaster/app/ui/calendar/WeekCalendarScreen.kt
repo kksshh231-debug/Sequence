@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shiftmaster.app.R
 import com.shiftmaster.app.alarm.AlarmPlanner
@@ -83,6 +85,7 @@ import com.shiftmaster.app.util.TimeUtils
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 
 /**
  * Calendario interactivo con dos modos de vista:
@@ -102,6 +105,14 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     val shiftTypes by viewModel.shiftTypes.collectAsStateWithLifecycle()
     val assignments by viewModel.visibleAssignments.collectAsStateWithLifecycle()
     val events by viewModel.visibleEvents.collectAsStateWithLifecycle()
+    val systemEvents by viewModel.systemEvents.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchHits by viewModel.searchHits.collectAsStateWithLifecycle()
+    var showSearch by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshCalendars()
+        onPauseOrDispose {}
+    }
     val exactAlarmsAllowed = rememberExactAlarmAllowed()
 
     var sheetDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -114,7 +125,22 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
     val assignmentsByDay = remember(assignments) { assignments.groupBy { it.epochDay } }
     val weekDates = remember(weekStart) { TimeUtils.weekDates(weekStart) }
     val monthDates = remember(currentMonth) { TimeUtils.monthGrid(currentMonth.atDay(1)) }
-    val eventsByDay = remember(events) { events.groupBy { it.epochDay } }
+    // 개인 일정과 외부 일정을 한 목록으로 합쳐 그린다(개인 일정이 먼저).
+    val entriesByDay = remember(events, systemEvents) {
+        val zone = ZoneId.systemDefault()
+        val merged = HashMap<Long, List<DayEntry>>()
+        events.groupBy { it.epochDay }.forEach { (day, list) ->
+            merged[day] = list.map { DayEntry(it.title, eventColor(it), it.startMinuteOfDay, it.endMinuteOfDay) }
+        }
+        systemEvents.forEach { (day, list) ->
+            val date = LocalDate.ofEpochDay(day)
+            merged[day] = merged[day].orEmpty() + list.map { event ->
+                val (start, end) = event.minutesOn(date, zone)
+                DayEntry(event.title, Color(event.color), start, end)
+            }
+        }
+        merged
+    }
     val visibleDates = when (viewMode) {
         CalendarViewMode.MONTH -> monthDates
         CalendarViewMode.YEAR -> remember(currentMonth.year) {
@@ -165,6 +191,12 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 )
             },
             actions = {
+                IconButton(
+                    onClick = {
+                        viewModel.openSearch()
+                        showSearch = true
+                    },
+                ) { Icon(Icons.Filled.Search, stringResource(R.string.search_title)) }
                 TextButton(onClick = { showPresets = true }) {
                     Text(stringResource(R.string.preset_title))
                 }
@@ -269,18 +301,18 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                 dates = monthDates,
                 month = currentMonth,
                 assignmentsByDay = assignmentsByDay,
-                eventsByDay = eventsByDay,
+                entriesByDay = entriesByDay,
                 shiftsById = shiftsById,
                 paintShiftId = if (painting) paintShiftId else null,
                 onDayClick = onDayClick,
                 holidayName = viewModel::holidayName,
             )
-            shiftTypes.isEmpty() && events.isEmpty() -> EmptyState(onChoosePreset = { showPresets = true })
+            shiftTypes.isEmpty() && entriesByDay.isEmpty() -> EmptyState(onChoosePreset = { showPresets = true })
             else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val wideLayout = maxWidth >= 720.dp
                 if (wideLayout) {
                     WideWeekGrid(
-                        eventsByDay = eventsByDay,
+                        entriesByDay = entriesByDay,
                         holidayName = viewModel::holidayName,
                         alarmAllowed = viewModel::alarmAllowed,
                         weekDates = weekDates,
@@ -292,7 +324,7 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
                     )
                 } else {
                     CompactWeekList(
-                        eventsByDay = eventsByDay,
+                        entriesByDay = entriesByDay,
                         holidayName = viewModel::holidayName,
                         alarmAllowed = viewModel::alarmAllowed,
                         weekDates = weekDates,
@@ -328,13 +360,27 @@ fun WeekCalendarScreen(viewModel: ShiftMasterViewModel, modifier: Modifier = Mod
         )
     }
 
+    if (showSearch) {
+        SearchDialog(
+            query = searchQuery,
+            hits = searchHits,
+            onQueryChange = viewModel::setSearchQuery,
+            onPick = {
+                viewModel.goToDate(it)
+                showSearch = false
+            },
+            onDismiss = { showSearch = false },
+        )
+    }
+
     sheetDate?.let { date ->
         AssignmentSheet(
             date = date,
             shiftTypes = shiftTypes,
             assigned = assignmentsByDay[date.toEpochDay()].orEmpty(),
             shiftsById = shiftsById,
-            events = eventsByDay[date.toEpochDay()].orEmpty(),
+            events = events.filter { it.epochDay == date.toEpochDay() },
+            externalEvents = systemEvents[date.toEpochDay()].orEmpty(),
             onSaveEvent = viewModel::savePersonalEvent,
             onDeleteEvent = viewModel::deletePersonalEvent,
             onDismiss = { sheetDate = null },
@@ -526,7 +572,7 @@ private fun WideWeekGrid(
     alarmAllowed: (ShiftType, LocalDate) -> Boolean,
     weekDates: List<LocalDate>,
     assignmentsByDay: Map<Long, List<ShiftAssignment>>,
-    eventsByDay: Map<Long, List<PersonalEvent>>,
+    entriesByDay: Map<Long, List<DayEntry>>,
     shiftsById: Map<Long, ShiftType>,
     onAddToDay: (LocalDate) -> Unit,
     onOpenAssignment: (ShiftAssignment) -> Unit,
@@ -562,7 +608,7 @@ private fun WideWeekGrid(
                         showWeekdayHeader = true,
                     )
                 }
-                eventsByDay[date.toEpochDay()].orEmpty().forEach { event ->
+                entriesByDay[date.toEpochDay()].orEmpty().forEach { event ->
                     EventLine(event, onClick = { onAddToDay(date) }, modifier = Modifier.padding(bottom = 6.dp))
                 }
                 OutlinedButton(
@@ -583,7 +629,7 @@ private fun CompactWeekList(
     alarmAllowed: (ShiftType, LocalDate) -> Boolean,
     weekDates: List<LocalDate>,
     assignmentsByDay: Map<Long, List<ShiftAssignment>>,
-    eventsByDay: Map<Long, List<PersonalEvent>>,
+    entriesByDay: Map<Long, List<DayEntry>>,
     shiftsById: Map<Long, ShiftType>,
     onAddToDay: (LocalDate) -> Unit,
     onOpenAssignment: (ShiftAssignment) -> Unit,
@@ -603,7 +649,7 @@ private fun CompactWeekList(
                 alarmAllowed = alarmAllowed,
                 isToday = date == today,
                 assignments = dayAssignments,
-                events = eventsByDay[date.toEpochDay()].orEmpty(),
+                events = entriesByDay[date.toEpochDay()].orEmpty(),
                 shiftsById = shiftsById,
                 onAdd = { onAddToDay(date) },
                 onOpenAssignment = onOpenAssignment,
@@ -622,7 +668,7 @@ private fun MonthGrid(
     dates: List<LocalDate>,
     month: YearMonth,
     assignmentsByDay: Map<Long, List<ShiftAssignment>>,
-    eventsByDay: Map<Long, List<PersonalEvent>>,
+    entriesByDay: Map<Long, List<DayEntry>>,
     shiftsById: Map<Long, ShiftType>,
     paintShiftId: Long?,
     onDayClick: (LocalDate) -> Unit,
@@ -654,7 +700,7 @@ private fun MonthGrid(
         weeks.forEach { week ->
             // 일정·공휴일이 많은 주만 키워서 글자가 잘리지 않게 한다. sp 기준이라 큰 글꼴도 따라간다.
             val lines = week.maxOf { date ->
-                val count = eventsByDay[date.toEpochDay()].orEmpty().size
+                val count = entriesByDay[date.toEpochDay()].orEmpty().size
                 minOf(count, MAX_CELL_EVENTS + 1) + if (holidayName(date) != null) 1 else 0
             }
             val height = with(LocalDensity.current) { (36 + lines * 14).sp.toDp() }.coerceAtLeast(72.dp)
@@ -675,7 +721,7 @@ private fun MonthGrid(
                         paintTarget = paintShiftId != null &&
                             assignmentsByDay[date.toEpochDay()].orEmpty()
                                 .any { it.shiftTypeId == paintShiftId },
-                        events = eventsByDay[date.toEpochDay()].orEmpty(),
+                        events = entriesByDay[date.toEpochDay()].orEmpty(),
                         onClick = { onDayClick(date) },
                         modifier = Modifier.weight(1f).height(height),
                     )
@@ -695,7 +741,7 @@ private fun MonthCell(
     assignments: List<ShiftAssignment>,
     shiftsById: Map<Long, ShiftType>,
     paintTarget: Boolean,
-    events: List<PersonalEvent>,
+    events: List<DayEntry>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -787,10 +833,13 @@ private fun MonthCell(
 
 private const val MAX_CELL_EVENTS = 2
 
+/** 달력에 그리는 일정 한 건(개인·외부 공통). */
+private data class DayEntry(val title: String, val color: Color, val startMinute: Int?, val endMinute: Int?)
+
 /** 월간 칸의 일정 한 줄: 색 세로 바 + 옅은 배경의 제목. */
 @Composable
-private fun CellEvent(event: PersonalEvent) {
-    val color = eventColor(event)
+private fun CellEvent(event: DayEntry) {
+    val color = event.color
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -813,16 +862,18 @@ private fun CellEvent(event: PersonalEvent) {
 
 /** 주 보기의 일정 한 줄: 색 점 + 시간 + 제목. */
 @Composable
-private fun EventLine(event: PersonalEvent, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val time = event.startMinuteOfDay?.let { start ->
-        TimeUtils.formatMinuteOfDay(start) +
-            event.endMinuteOfDay?.let { "–" + TimeUtils.formatMinuteOfDay(it) }.orEmpty()
+private fun EventLine(event: DayEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val time = if (event.startMinute == null && event.endMinute == null) {
+        null
+    } else {
+        event.startMinute?.let { TimeUtils.formatMinuteOfDay(it) }.orEmpty() +
+            event.endMinute?.let { "–" + TimeUtils.formatMinuteOfDay(it) }.orEmpty()
     }
     Row(
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).background(eventColor(event), CircleShape))
+        Box(Modifier.size(8.dp).background(event.color, CircleShape))
         Spacer(Modifier.width(6.dp))
         Text(
             text = listOfNotNull(event.title, time).joinToString(" "),
@@ -939,7 +990,7 @@ private fun DayCard(
     alarmAllowed: (ShiftType, LocalDate) -> Boolean,
     isToday: Boolean,
     assignments: List<ShiftAssignment>,
-    events: List<PersonalEvent>,
+    events: List<DayEntry>,
     shiftsById: Map<Long, ShiftType>,
     onAdd: () -> Unit,
     onOpenAssignment: (ShiftAssignment) -> Unit,

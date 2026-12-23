@@ -55,8 +55,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.text.HtmlCompat
 import com.shiftmaster.app.R
 import com.shiftmaster.app.alarm.AlarmPlanner
+import com.shiftmaster.app.calendar.SystemEvent
 import com.shiftmaster.app.data.PersonalEvent
 import com.shiftmaster.app.data.ShiftAssignment
 import com.shiftmaster.app.data.ShiftType
@@ -67,6 +69,7 @@ import com.shiftmaster.app.ui.components.TimePickerDialog
 import com.shiftmaster.app.ui.components.labelRes
 import com.shiftmaster.app.util.TimeUtils
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Hoja inferior que se muestra al tocar un día del calendario: permite añadir turnos al día,
@@ -87,6 +90,7 @@ fun AssignmentSheet(
     events: List<PersonalEvent>,
     onSaveEvent: (PersonalEvent) -> Unit,
     onDeleteEvent: (Long) -> Unit,
+    externalEvents: List<SystemEvent>,
 ) {
     var editingEvent by remember { mutableStateOf<PersonalEvent?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -131,6 +135,15 @@ fun AssignmentSheet(
                 Text(stringResource(R.string.event_add))
             }
             Spacer(Modifier.height(8.dp))
+
+            if (externalEvents.isNotEmpty()) {
+                SectionHeader(stringResource(R.string.syscal_events))
+                externalEvents.forEach { event ->
+                    ExternalEventCard(event, date)
+                    Spacer(Modifier.height(6.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+            }
 
             SectionHeader(stringResource(R.string.assignment_add))
             if (shiftTypes.isEmpty()) {
@@ -627,6 +640,43 @@ private fun EventColorPicker(selected: String, onSelect: (String) -> Unit) {
                         contentDescription = null,
                         tint = if (color.luminance() > 0.4f) Color.Black else Color.White,
                         modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 외부 캘린더 일정. 읽기 전용이라 수정·삭제 버튼이 없다. */
+@Composable
+private fun ExternalEventCard(event: SystemEvent, date: LocalDate) {
+    val (start, end) = event.minutesOn(date, ZoneId.systemDefault())
+    val time = if (start == null && end == null) {
+        stringResource(R.string.syscal_all_day)
+    } else {
+        start?.let { TimeUtils.formatMinuteOfDay(it) }.orEmpty() +
+            "–" + end?.let { TimeUtils.formatMinuteOfDay(it) }.orEmpty()
+    }
+    // 구글 캘린더의 메모는 HTML인 경우가 있다.
+    val memo = event.description?.let {
+        HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim()
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).background(Color(event.color), CircleShape))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(event.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                listOfNotNull("$time · ${event.calendarName}", event.location, memo?.ifEmpty { null }).forEach {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 4,
                     )
                 }
             }

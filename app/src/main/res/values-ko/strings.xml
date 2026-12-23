@@ -197,4 +197,22 @@
     <string name="event_use_time">시간 지정</string>
     <string name="event_memo">메모</string>
     <string name="event_color">색상</string>
+    <string name="syscal_section">시스템 캘린더 연동 (구글·삼성·네이버)</string>
+    <string name="syscal_toggle">시스템 캘린더 표시</string>
+    <string name="syscal_notice">휴대폰 캘린더에 동기화된 일정을 읽기만 합니다. 앱 밖으로 보내지 않습니다.</string>
+    <string name="syscal_denied">캘린더 권한이 필요합니다. 앱 설정에서 허용해 주세요.</string>
+    <string name="syscal_empty">휴대폰에 캘린더가 없습니다.</string>
+    <string name="syscal_refresh">새로고침</string>
+    <string name="syscal_copy">내 교대근무를 시스템 캘린더로 복사</string>
+    <string name="syscal_own_calendar">시퀀스 교대근무 (이 휴대폰 전용, 권장)</string>
+    <string name="syscal_months">%1$d개월</string>
+    <string name="syscal_copy_note">이번 달 1일부터 복사합니다. 같은 기간에 전에 복사한 근무는 새 내용으로 바뀌며, 직접 만든 일정은 건드리지 않습니다. 구글 등 계정 캘린더를 고르면 다른 기기에도 동기화됩니다.</string>
+    <string name="syscal_copy_run">복사</string>
+    <string name="syscal_copied">근무 %1$d건을 복사했습니다</string>
+    <string name="syscal_copy_failed">캘린더에 복사하지 못했습니다</string>
+    <string name="syscal_events">외부 캘린더 일정</string>
+    <string name="syscal_all_day">종일</string>
+    <string name="search_title">일정 검색</string>
+    <string name="search_hint">제목·메모·장소</string>
+    <string name="search_empty">검색 결과가 없습니다</string>
 </resources>

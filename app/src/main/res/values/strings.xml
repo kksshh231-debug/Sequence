@@ -197,4 +197,22 @@
     <string name="event_use_time">Set a time</string>
     <string name="event_memo">Memo</string>
     <string name="event_color">Color</string>
+    <string name="syscal_section">System calendar (Google, Samsung, Naver)</string>
+    <string name="syscal_toggle">Show system calendar</string>
+    <string name="syscal_notice">Events synced to this phone are only read. Nothing leaves the app.</string>
+    <string name="syscal_denied">Calendar permission is needed. Allow it in the app settings.</string>
+    <string name="syscal_empty">No calendars on this phone.</string>
+    <string name="syscal_refresh">Refresh</string>
+    <string name="syscal_copy">Copy my shifts to the system calendar</string>
+    <string name="syscal_own_calendar">Sequence shifts (this phone only, recommended)</string>
+    <string name="syscal_months">%1$d mo</string>
+    <string name="syscal_copy_note">Copies from the 1st of this month. Shifts copied earlier for the same period are replaced; events you created are not touched. An account calendar such as Google also syncs to your other devices.</string>
+    <string name="syscal_copy_run">Copy</string>
+    <string name="syscal_copied">Copied %1$d shifts</string>
+    <string name="syscal_copy_failed">Could not copy to the calendar</string>
+    <string name="syscal_events">External calendar events</string>
+    <string name="syscal_all_day">All day</string>
+    <string name="search_title">Search events</string>
+    <string name="search_hint">Title, memo or location</string>
+    <string name="search_empty">No results</string>
 </resources>

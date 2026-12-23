@@ -52,6 +52,19 @@ class AppSettings(context: Context) {
             editor.apply()
         }
 
+    var systemCalendarEnabled: Boolean
+        get() = prefs.getBoolean("syscal_enabled", false)
+        set(value) {
+            prefs.edit().putBoolean("syscal_enabled", value).apply()
+        }
+
+    /** 표시할 캘린더 id. 한 번도 고른 적이 없으면 `null`. */
+    var systemCalendarIds: Set<Long>?
+        get() = prefs.getStringSet("syscal_ids", null)?.mapNotNull { it.toLongOrNull() }?.toSet()
+        set(value) {
+            prefs.edit().putStringSet("syscal_ids", value?.map { it.toString() }?.toSet()).apply()
+        }
+
     /** 지금 AlarmManager에 걸려 있는 알람의 assignment id. 삭제된 일정의 알람도 취소하기 위해 보관한다. */
     var scheduledAlarmIds: Set<Long>
         get() = prefs.getStringSet("scheduled_ids", emptySet()).orEmpty().map { it.toLong() }.toSet()

@@ -48,6 +48,7 @@ import com.shiftmaster.app.R
 import com.shiftmaster.app.alarm.AlarmEvent
 import com.shiftmaster.app.ui.ShiftMasterViewModel
 import com.shiftmaster.app.ui.components.LabeledRow
+import com.shiftmaster.app.ui.calendar.SystemCalendarSection
 import com.shiftmaster.app.ui.components.SectionHeader
 import com.shiftmaster.app.ui.preset.PresetDialog
 import com.shiftmaster.app.ui.components.rememberExactAlarmAllowed
@@ -133,6 +134,9 @@ fun SettingsScreen(viewModel: ShiftMasterViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(12.dp))
+
+            SystemCalendarSection(viewModel)
             Spacer(Modifier.height(12.dp))
 
             SectionHeader(stringResource(R.string.settings_permissions))
