@@ -22,9 +22,9 @@ class EventTitleSuggestTest {
     }
 
     @Test
-    fun prefixThenContainsAndExactIsExcluded() {
+    fun exactThenPrefixThenContains() {
         assertEquals(
-            listOf("병원 예약", "어린이 병원"),
+            listOf("병원", "병원 예약", "어린이 병원"),
             titles("병원", entry("어린이 병원", 9), entry("병원"), entry("병원 예약"), entry("회식")),
         )
     }
@@ -64,9 +64,16 @@ class EventTitleSuggestTest {
     @Test
     fun singleDigitMatchesPrefixAndContains() {
         val all = arrayOf(entry("2월 모임", 3), entry("S25", 2), entry("2026 신정"), entry("1차 회의"), entry("2"))
-        assertEquals(listOf("2월 모임", "2026 신정", "S25"), titles("2", *all))
+        assertEquals(listOf("2", "2월 모임", "2026 신정", "S25"), titles("2", *all))
         assertEquals(listOf("1차 회의"), titles("1", *all))
         assertEquals(emptyList<String>(), titles("   ", *all))
+    }
+
+    @Test
+    fun oneCharacterTitleComesFirstEvenIfRarelyUsed() {
+        val all = arrayOf(entry("2월 모임", 9), entry("2"), entry("휴가", 9), entry("휴"))
+        assertEquals(listOf("2", "2월 모임"), titles("2", *all))
+        assertEquals(listOf("휴", "휴가"), titles("휴", *all))
     }
 
     @Test

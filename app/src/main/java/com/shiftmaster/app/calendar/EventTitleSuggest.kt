@@ -42,23 +42,23 @@ private fun startsAt(title: String, at: Int, query: String): Boolean {
     }
 }
 
-/** 0 접두, 1 포함, 2 초성. 맞지 않으면 `null`. */
+/** 0 완전 일치, 1 접두, 2 포함, 3 초성. 맞지 않으면 `null`. */
 private fun matchRank(title: String, query: String): Int? {
-    if (startsAt(title, 0, query)) return 0
-    if ((1 until title.length).any { startsAt(title, it, query) }) return 1
+    if (title == query) return 0
+    if (startsAt(title, 0, query)) return 1
+    if ((1 until title.length).any { startsAt(title, it, query) }) return 2
     val wanted = query.filterNot { it.isWhitespace() }.map { COMPOUND[it] ?: it.toString() }.joinToString("")
     if (wanted.isEmpty() || wanted.any { it !in CHOSEONG }) return null
     val initials = title.filterNot { it.isWhitespace() }.map(::choseongOf).joinToString("")
-    return 2.takeIf { wanted in initials }
+    return 3.takeIf { wanted in initials }
 }
 
-/** 입력어가 비면 추천하지 않는다. 있으면 정확히 같은 제목을 빼고 접두 > 포함 > 초성, 빈도, 최근 순. */
+/** 입력어가 비면 추천하지 않는다. 있으면 완전 일치 > 접두 > 포함 > 초성, 빈도, 최근 순. */
 fun suggestTitles(entries: List<TitleEntry>, query: String, limit: Int = 5): List<TitleEntry> {
     val needle = query.trim().lowercase()
     if (needle.isEmpty()) return emptyList()
     val order = compareByDescending<TitleEntry> { it.count }.thenByDescending { it.lastDate }
     return entries
-        .filter { it.title.lowercase() != needle }
         .mapNotNull { entry -> matchRank(entry.title.lowercase(), needle)?.let { it to entry } }
         .sortedWith(compareBy<Pair<Int, TitleEntry>> { it.first }.then(Comparator { a, b -> order.compare(a.second, b.second) }))
         .take(limit)
