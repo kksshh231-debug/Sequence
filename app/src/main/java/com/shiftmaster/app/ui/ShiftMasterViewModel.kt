@@ -12,7 +12,12 @@ import com.shiftmaster.app.ShiftMasterApplication
 import com.shiftmaster.app.alarm.AlarmEvent
 import com.shiftmaster.app.alarm.AlarmPlanner
 import com.shiftmaster.app.alarm.AlarmPolicy
+import com.shiftmaster.app.calendar.CellBorderStyle
 import com.shiftmaster.app.calendar.DeviceCalendar
+import com.shiftmaster.app.calendar.EventTextScale
+import com.shiftmaster.app.calendar.LunarMode
+import com.shiftmaster.app.calendar.MonthCellStyle
+import com.shiftmaster.app.calendar.ShiftLabelMode
 import com.shiftmaster.app.calendar.RepeatRule
 import com.shiftmaster.app.calendar.SearchHit
 import com.shiftmaster.app.calendar.SystemEvent
@@ -74,10 +79,13 @@ data class CalendarLink(
 
 /** 달력 표시 설정. */
 data class CalendarPrefs(
-    val colorBlocks: Boolean,
-    val weekStartsMonday: Boolean,
-    val showLunar: Boolean,
-    val lunarSparse: Boolean,
+    val cellStyle: MonthCellStyle = MonthCellStyle.CALM_PILL,
+    val labelMode: ShiftLabelMode = ShiftLabelMode.FULL,
+    val lunarMode: LunarMode = LunarMode.ALL,
+    val borderStyle: CellBorderStyle = CellBorderStyle.SUBTLE,
+    val eventScale: EventTextScale = EventTextScale.NORMAL,
+    val weekendHighlight: Boolean = true,
+    val weekStartsMonday: Boolean = false,
 ) {
     val firstDay: DayOfWeek get() = if (weekStartsMonday) DayOfWeek.MONDAY else DayOfWeek.SUNDAY
 }
@@ -110,15 +118,22 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     private val coordinator = app.alarmCoordinator
 
     private val _prefs = MutableStateFlow(
-        app.settings.run { CalendarPrefs(monthColorBlocks, weekStartsMonday, showLunar, lunarSparse) },
+        app.settings.run {
+            CalendarPrefs(monthCellStyle, shiftLabelMode, lunarMode, cellBorderStyle, eventTextScale, weekendHighlight, weekStartsMonday)
+        },
     )
     val calendarPrefs: StateFlow<CalendarPrefs> = _prefs.asStateFlow()
 
     fun setCalendarPrefs(prefs: CalendarPrefs) {
-        app.settings.monthColorBlocks = prefs.colorBlocks
-        app.settings.weekStartsMonday = prefs.weekStartsMonday
-        app.settings.showLunar = prefs.showLunar
-        app.settings.lunarSparse = prefs.lunarSparse
+        app.settings.run {
+            monthCellStyle = prefs.cellStyle
+            shiftLabelMode = prefs.labelMode
+            lunarMode = prefs.lunarMode
+            cellBorderStyle = prefs.borderStyle
+            eventTextScale = prefs.eventScale
+            weekendHighlight = prefs.weekendHighlight
+            weekStartsMonday = prefs.weekStartsMonday
+        }
         val weekChanged = prefs.weekStartsMonday != _prefs.value.weekStartsMonday
         _prefs.value = prefs
         // 보고 있던 주의 가운데 날이 든 주로 다시 맞춘다.

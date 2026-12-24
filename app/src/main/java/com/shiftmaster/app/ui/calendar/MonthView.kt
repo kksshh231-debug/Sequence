@@ -3,7 +3,9 @@ package com.shiftmaster.app.ui.calendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -44,6 +48,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shiftmaster.app.R
 import com.shiftmaster.app.calendar.CalendarItem
+import com.shiftmaster.app.calendar.CellBar
+import com.shiftmaster.app.calendar.CellBorderStyle
+import com.shiftmaster.app.calendar.CellFill
+import com.shiftmaster.app.calendar.LunarMode
+import com.shiftmaster.app.calendar.ShiftLabelMode
+import com.shiftmaster.app.calendar.laneHeightSp
+import com.shiftmaster.app.calendar.monthHeaderMinSp
+import com.shiftmaster.app.calendar.shiftRendering
+import com.shiftmaster.app.calendar.shortShiftLabel
 import com.shiftmaster.app.calendar.ItemKind
 import com.shiftmaster.app.calendar.LunarCalendar
 import com.shiftmaster.app.calendar.WeekSegment
@@ -72,7 +85,9 @@ private const val PILL_SP = 13
  * 칸 안 글자 한 줄의 높이를 정확히 [lineHeight]로 고정한다. 글꼴 여백이나 기기 글꼴의 줄 간격에
  * 따라 늘어나면 위에서 계산한 높이가 어긋난다.
  */
-private fun cellText(size: Int, lineHeight: Int) = TextStyle(
+private fun cellText(size: Int, lineHeight: Int) = cellText(size.toFloat(), lineHeight.toFloat())
+
+private fun cellText(size: Float, lineHeight: Float) = TextStyle(
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
     platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -80,38 +95,23 @@ private fun cellText(size: Int, lineHeight: Int) = TextStyle(
 )
 
 /** 요일·날짜 글자색: 일요일과 공휴일은 빨강, 토요일은 파랑. */
-internal fun dayColor(day: DayOfWeek, holiday: Boolean, other: Color): Color = when {
-    holiday || day == DayOfWeek.SUNDAY -> HolidayRed
+internal fun dayColor(day: DayOfWeek, holiday: Boolean, other: Color, weekend: Boolean = true): Color = when {
+    holiday -> HolidayRed
+    !weekend -> other
+    day == DayOfWeek.SUNDAY -> HolidayRed
     day == DayOfWeek.SATURDAY -> SaturdayBlue
     else -> other
 }
 
-/**
- * 월간 달력. 주 행마다 날짜 칸을 깔고 그 위에 일정 막대를 얹는다. 막대는 터치를 받지 않아
- * 아래의 날짜 칸이 그대로 눌린다.
- */
+/** 칸 머리·일정 줄 높이. 근무 글자 행이 없으면 머리가 낮아져 일정 줄이 더 들어간다. */
+internal data class CellMetrics(val headerHeight: Dp, val laneHeight: Dp, val weekdayHeight: Dp)
+
 @Composable
-internal fun MonthGrid(
-    dates: List<LocalDate>,
-    month: YearMonth,
-    prefs: CalendarPrefs,
-    selected: LocalDate,
-    assignmentsByDay: Map<Long, List<ShiftAssignment>>,
-    items: List<CalendarItem>,
-    shiftsById: Map<Long, ShiftType>,
-    paintShiftId: Long?,
-    onDayClick: (LocalDate) -> Unit,
-) {
-    val today = remember { LocalDate.now() }
-    val weeks = remember(dates) { dates.chunked(7) }
-    val density = LocalDensity.current
-    fun sp(value: Int): Dp = with(density) { value.sp.toDp() }
-    // 큰 글꼴·작은 글꼴 설정에서도 칸 머리(날짜·음력·근무 알약)보다 작아지지 않게 한다.
-    val content = CELL_TOP + sp(DATE_SP) + PILL_GAP + sp(PILL_SP) + CELL_BOTTOM +
-        if (prefs.showLunar) DATE_GAP + sp(LUNAR_SP) else 0.dp
-    val headerHeight = maxOf(sp(if (prefs.showLunar) 52 else 38), content)
-    val laneHeight = sp(15)
-    val weekdayHeight = sp(22)
+internal fun rememberCellMetrics(prefs: CalendarPrefs): CellMetrics {
+    val metrics = rememberCellMetrics(prefs)
+    val headerHeight = metrics.headerHeight
+    val laneHeight = metrics.laneHeight
+    val weekdayHeight = metrics.weekdayHeight
 
     // 남은 높이를 주 수로 나눠 주어진 높이를 꽉 채운다.
     BoxWithConstraints(Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp)) {
@@ -125,7 +125,7 @@ internal fun MonthGrid(
                 Text(
                     text = TimeUtils.dayLetter(date.dayOfWeek.value),
                     style = MaterialTheme.typography.labelMedium,
-                    color = dayColor(date.dayOfWeek, false, MaterialTheme.colorScheme.onSurfaceVariant),
+                    color = dayColor(date.dayOfWeek, false, MaterialTheme.colorScheme.onSurfaceVariant, prefs.weekendHighlight),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
@@ -154,10 +154,15 @@ internal fun MonthGrid(
                         )
                     }
                 }
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                when (prefs.borderStyle) {
+                    CellBorderStyle.NONE -> Unit
+                    CellBorderStyle.SUBTLE -> HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    CellBorderStyle.STRONG -> HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                }
                 layout.segments.forEach { segment ->
                     EventBar(
                         segment = segment,
+                        textScale = prefs.eventScale.scale,
                         modifier = Modifier
                             .offset(x = cellWidth * segment.startColumn, y = headerHeight + laneHeight * segment.lane)
                             .width(cellWidth * (segment.endColumn - segment.startColumn + 1))
@@ -204,10 +209,16 @@ private fun DayCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = assignments.map { Color(shiftsById[it.shiftTypeId]?.colorArgb ?: 0xFF64748B.toInt()) }
-    val names = assignments.map { shiftsById[it.shiftTypeId]?.name ?: stringResource(R.string.unknown_shift) }
-    val blocks = prefs.colorBlocks && colors.isNotEmpty()
+    val rendering = remember(prefs.cellStyle, prefs.labelMode) { shiftRendering(prefs.cellStyle, prefs.labelMode) }
+    val hidden = prefs.labelMode == ShiftLabelMode.HIDDEN
+    // 숨김이면 색도 이름도 칸에 쓰지 않는다.
+    val colors = if (hidden) emptyList() else assignments.map { Color(shiftsById[it.shiftTypeId]?.colorArgb ?: 0xFF64748B.toInt()) }
+    val names = if (hidden) emptyList() else assignments.map { shiftsById[it.shiftTypeId]?.name ?: stringResource(R.string.unknown_shift) }
+    val labels = names.map { if (prefs.labelMode == ShiftLabelMode.SHORT) shortShiftLabel(it) else it }
+    val blocks = rendering.fill == CellFill.FULL && colors.isNotEmpty()
+    val lunarOn = prefs.lunarMode != LunarMode.OFF
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val gridLine = MaterialTheme.colorScheme.outline
     val shape = RoundedCornerShape(8.dp)
     val description = listOf(TimeUtils.formatFullDate(date), names.joinToString(), titles)
         .filter { it.isNotEmpty() }
@@ -222,6 +233,15 @@ private fun DayCell(
             }
             .clickable(onClick = onClick)
             .then(
+                if (prefs.borderStyle == CellBorderStyle.STRONG) {
+                    Modifier.drawBehind {
+                        drawLine(gridLine, Offset(size.width, 0f), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .then(
                 when {
                     painted -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
                     isSelected -> Modifier.border(1.dp, onSurface, shape)
@@ -229,34 +249,51 @@ private fun DayCell(
                 },
             ),
     ) {
-        // 차분한 방식은 아주 옅은 색만, 컬러 블록은 칸 전체를 근무 색으로 나눠 칠한다.
-        Row(Modifier.fillMaxSize()) {
-            colors.forEach {
-                Box(Modifier.weight(1f).fillMaxHeight().background(if (blocks) it else it.copy(alpha = 0.10f)))
+        // 배경: 옅은 틴트·은은한 틴트·칸 전체 색 채움. 근무가 둘이면 나눠 칠한다.
+        if (rendering.fill != CellFill.NONE) {
+            Row(Modifier.fillMaxSize()) {
+                colors.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(it.copy(alpha = rendering.fill.alpha))) }
             }
+        }
+        // 색 띠: 칸 위쪽 가로 또는 왼쪽 세로 3dp.
+        when (rendering.bar) {
+            CellBar.TOP -> Row(Modifier.fillMaxWidth().height(3.dp).align(Alignment.TopCenter)) {
+                colors.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(it)) }
+            }
+            CellBar.SIDE -> Column(Modifier.fillMaxHeight().width(3.dp).align(Alignment.CenterStart)) {
+                colors.forEach { Box(Modifier.weight(1f).fillMaxWidth().background(it)) }
+            }
+            CellBar.NONE -> Unit
         }
         Column(Modifier.fillMaxWidth().padding(top = CELL_TOP), horizontalAlignment = Alignment.CenterHorizontally) {
             val numberColor = when {
                 isToday -> MaterialTheme.colorScheme.surface
                 blocks -> contrast(colors.first())
-                else -> dayColor(date.dayOfWeek, holiday, onSurface).copy(alpha = if (inMonth) 1f else 0.4f)
+                else -> dayColor(date.dayOfWeek, holiday, onSurface, prefs.weekendHighlight).copy(alpha = if (inMonth) 1f else 0.4f)
             }
-            Box(
-                Modifier
-                    .size(with(LocalDensity.current) { DATE_SP.sp.toDp() })
-                    .background(if (isToday) onSurface else Color.Transparent, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = date.dayOfMonth.toString(),
-                    style = cellText(11, 14),
-                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                    color = numberColor,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Box(
+                    Modifier
+                        .size(with(LocalDensity.current) { DATE_SP.sp.toDp() })
+                        .background(if (isToday) onSurface else Color.Transparent, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = date.dayOfMonth.toString(),
+                        style = cellText(11, 14),
+                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                        color = numberColor,
+                    )
+                }
+                // 날짜 옆 작은 색 점(미니멀 도트, 또는 글자를 숨긴 알약·틴트 방식).
+                if (rendering.dot && colors.isNotEmpty()) {
+                    Spacer(Modifier.width(3.dp))
+                    colors.forEach { Box(Modifier.padding(horizontal = 1.dp).size(5.dp).background(it, CircleShape)) }
+                }
             }
-            if (prefs.showLunar) {
+            if (lunarOn) {
                 val lunar = remember(date) { LunarCalendar.of(date) }
-                val show = !prefs.lunarSparse || lunar.day == 1 || lunar.day == 15
+                val show = prefs.lunarMode == LunarMode.ALL || lunar.day == 1 || lunar.day == 15
                 Text(
                     text = if (show) lunar.label else "",
                     style = cellText(8, LUNAR_SP),
@@ -265,32 +302,72 @@ private fun DayCell(
                     color = if (blocks) contrast(colors.first()) else Color.Gray,
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = PILL_GAP)) {
-                names.forEachIndexed { index, name ->
-                    Text(
-                        text = name,
-                        style = cellText(9, PILL_SP),
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                        textAlign = TextAlign.Center,
-                        color = if (blocks) contrast(colors[index]) else onSurface,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 1.dp)
-                            .background(
-                                if (blocks) Color.Transparent else colors[index].copy(alpha = 0.35f),
-                                CircleShape,
-                            ),
-                    )
+            if (rendering.text && labels.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = PILL_GAP)) {
+                    labels.forEachIndexed { index, label ->
+                        Text(
+                            text = label,
+                            style = cellText(9, PILL_SP),
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip,
+                            textAlign = TextAlign.Center,
+                            color = if (blocks) contrast(colors[index]) else onSurface,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 1.dp)
+                                .background(
+                                    if (rendering.pillBackground) colors[index].copy(alpha = 0.35f) else Color.Transparent,
+                                    CircleShape,
+                                ),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/** 설정 화면용 1칸 미리보기: 날짜 24, 근무 하나, 일정 막대 하나를 현재 설정으로 그린다. */
+@Composable
+internal fun MonthCellPreview(prefs: CalendarPrefs, modifier: Modifier = Modifier) {
+    val metrics = rememberCellMetrics(prefs)
+    val date = remember { LocalDate.of(2026, 1, 24) }
+    val shift = remember {
+        ShiftType(id = 1L, name = "", startMinuteOfDay = 9 * 60, endMinuteOfDay = 18 * 60, colorArgb = 0xFF3B82F6.toInt())
+    }.copy(name = stringResource(R.string.preview_shift))
+    val assignment = remember { ShiftAssignment(shiftTypeId = 1L, epochDay = date.toEpochDay()) }
+    val event = CalendarItem(stringResource(R.string.preview_event), 0xFFF59E0B.toInt(), date, date, ItemKind.PERSONAL)
+    val segment = WeekSegment(event, 0, 0, 0, continuesBefore = false, continuesAfter = false)
+    Box(modifier.width(72.dp).height(metrics.headerHeight + metrics.laneHeight * 2)) {
+        DayCell(
+            date = date,
+            prefs = prefs,
+            inMonth = true,
+            isToday = false,
+            isSelected = false,
+            holiday = false,
+            painted = false,
+            assignments = listOf(assignment),
+            shiftsById = mapOf(1L to shift),
+            titles = "",
+            onClick = {},
+            modifier = Modifier.fillMaxSize(),
+        )
+        EventBar(
+            segment = segment,
+            textScale = prefs.eventScale.scale,
+            modifier = Modifier
+                .offset(y = metrics.headerHeight)
+                .fillMaxWidth()
+                .height(metrics.laneHeight)
+                .padding(start = 1.dp, end = 1.dp, top = 1.dp, bottom = 1.5.dp),
+        )
+    }
+}
+
 /** 여러 날 일정과 공휴일은 반투명 막대, 하루 일정은 왼쪽 색 세로줄과 제목. */
 @Composable
-private fun EventBar(segment: WeekSegment, modifier: Modifier) {
+private fun EventBar(segment: WeekSegment, modifier: Modifier, textScale: Float = 1f) {
     val item = segment.item
     val color = Color(item.color)
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -314,7 +391,7 @@ private fun EventBar(segment: WeekSegment, modifier: Modifier) {
         if (!filled) Box(Modifier.width(2.dp).fillMaxHeight().background(color))
         Text(
             text = item.title,
-            style = cellText(9, 12),
+            style = cellText(9 * textScale, 12 * textScale),
             maxLines = 1,
             overflow = TextOverflow.Clip,
             color = when {

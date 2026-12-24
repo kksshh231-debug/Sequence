@@ -2,6 +2,14 @@ package com.shiftmaster.app.data
 
 import android.content.Context
 import com.shiftmaster.app.alarm.AlarmPolicy
+import com.shiftmaster.app.calendar.CellBorderStyle
+import com.shiftmaster.app.calendar.EventTextScale
+import com.shiftmaster.app.calendar.LunarMode
+import com.shiftmaster.app.calendar.MonthCellStyle
+import com.shiftmaster.app.calendar.ShiftLabelMode
+import com.shiftmaster.app.calendar.enumOrDefault
+import com.shiftmaster.app.calendar.resolveLunarMode
+import com.shiftmaster.app.calendar.resolveMonthCellStyle
 import java.time.LocalDate
 
 /** 마지막으로 적용한 프리셋. 색칠을 되돌릴 때 원래 근무를 복원하는 데 쓴다. */
@@ -57,6 +65,49 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("month_blocks", false)
         set(value) {
             prefs.edit().putBoolean("month_blocks", value).apply()
+        }
+
+    /** 월간 셀 스타일. 새 키가 없고 예전 `month_blocks`만 켜져 있으면 색 블록으로 읽는다. */
+    var monthCellStyle: MonthCellStyle
+        get() = resolveMonthCellStyle(prefs.getString("month_cell_style", null), monthColorBlocks)
+        set(value) {
+            prefs.edit().putString("month_cell_style", value.name).putBoolean("month_blocks", value == MonthCellStyle.COLOR_BLOCK).apply()
+        }
+
+    var shiftLabelMode: ShiftLabelMode
+        get() = enumOrDefault(prefs.getString("shift_label_mode", null), ShiftLabelMode.FULL)
+        set(value) {
+            prefs.edit().putString("shift_label_mode", value.name).apply()
+        }
+
+    /** 음력 표시. 새 키가 없으면 예전 `lunar`·`lunar_sparse`에서 옮긴다. */
+    var lunarMode: LunarMode
+        get() = resolveLunarMode(prefs.getString("lunar_mode", null), showLunar, lunarSparse)
+        set(value) {
+            prefs.edit()
+                .putString("lunar_mode", value.name)
+                .putBoolean("lunar", value != LunarMode.OFF)
+                .putBoolean("lunar_sparse", value == LunarMode.SPARSE)
+                .apply()
+        }
+
+    var cellBorderStyle: CellBorderStyle
+        get() = enumOrDefault(prefs.getString("cell_border", null), CellBorderStyle.SUBTLE)
+        set(value) {
+            prefs.edit().putString("cell_border", value.name).apply()
+        }
+
+    var eventTextScale: EventTextScale
+        get() = enumOrDefault(prefs.getString("event_text_scale", null), EventTextScale.NORMAL)
+        set(value) {
+            prefs.edit().putString("event_text_scale", value.name).apply()
+        }
+
+    /** 토요일 파랑·일요일 빨강. */
+    var weekendHighlight: Boolean
+        get() = prefs.getBoolean("weekend_highlight", true)
+        set(value) {
+            prefs.edit().putBoolean("weekend_highlight", value).apply()
         }
 
     var weekStartsMonday: Boolean
