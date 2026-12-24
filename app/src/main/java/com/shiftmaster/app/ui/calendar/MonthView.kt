@@ -108,10 +108,40 @@ internal data class CellMetrics(val headerHeight: Dp, val laneHeight: Dp, val we
 
 @Composable
 internal fun rememberCellMetrics(prefs: CalendarPrefs): CellMetrics {
-    val metrics = rememberCellMetrics(prefs)
-    val headerHeight = metrics.headerHeight
-    val laneHeight = metrics.laneHeight
-    val weekdayHeight = metrics.weekdayHeight
+    val density = LocalDensity.current
+    fun sp(value: Int): Dp = with(density) { value.sp.toDp() }
+    val lunarShown = prefs.lunarMode != LunarMode.OFF
+    val pillRow = shiftRendering(prefs.cellStyle, prefs.labelMode).text
+    // 큰 글꼴·작은 글꼴 설정에서도 칸 머리(날짜·음력·근무 알약)보다 작아지지 않게 한다.
+    val content = CELL_TOP + sp(DATE_SP) + CELL_BOTTOM +
+        (if (lunarShown) DATE_GAP + sp(LUNAR_SP) else 0.dp) +
+        (if (pillRow) PILL_GAP + sp(PILL_SP) else 0.dp)
+    return CellMetrics(
+        headerHeight = maxOf(sp(monthHeaderMinSp(lunarShown, pillRow)), content),
+        laneHeight = sp(laneHeightSp(prefs.eventScale)),
+        weekdayHeight = sp(22),
+    )
+}
+
+/**
+ * 월간 달력. 주 행마다 날짜 칸을 깔고 그 위에 일정 막대를 얹는다. 막대는 터치를 받지 않아
+ * 아래의 날짜 칸이 그대로 눌린다.
+ */
+@Composable
+internal fun MonthGrid(
+    dates: List<LocalDate>,
+    month: YearMonth,
+    prefs: CalendarPrefs,
+    selected: LocalDate,
+    assignmentsByDay: Map<Long, List<ShiftAssignment>>,
+    items: List<CalendarItem>,
+    shiftsById: Map<Long, ShiftType>,
+    paintShiftId: Long?,
+    onDayClick: (LocalDate) -> Unit,
+) {
+    val today = remember { LocalDate.now() }
+    val weeks = remember(dates) { dates.chunked(7) }
+    val (headerHeight, laneHeight, weekdayHeight) = rememberCellMetrics(prefs)
 
     // 남은 높이를 주 수로 나눠 주어진 높이를 꽉 채운다.
     BoxWithConstraints(Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp)) {
