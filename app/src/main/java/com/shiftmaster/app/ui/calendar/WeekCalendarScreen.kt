@@ -748,7 +748,7 @@ private fun HolidayLabel(name: String, modifier: Modifier = Modifier) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(3.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), RoundedCornerShape(3.dp))
             .padding(horizontal = 2.dp),
     )
 }

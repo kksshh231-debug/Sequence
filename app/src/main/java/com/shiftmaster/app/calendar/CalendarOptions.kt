@@ -17,6 +17,18 @@ enum class CellBorderStyle { NONE, SUBTLE, STRONG }
 /** 일정 막대 글자 크기 배율. */
 enum class EventTextScale(val scale: Float) { SMALL(0.9f), NORMAL(1.0f), LARGE(1.12f) }
 
+/** 앱 화면 테마. 저장값은 enum 이름. */
+enum class AppThemeMode {
+    SYSTEM, LIGHT, DARK_GRAY, AMOLED;
+
+    /** 실제로 적용할 테마. [SYSTEM]만 폰 설정에 따라 [LIGHT]나 [AMOLED]가 된다. */
+    fun resolve(systemDark: Boolean): AppThemeMode = when {
+        this != SYSTEM -> this
+        systemDark -> AMOLED
+        else -> LIGHT
+    }
+}
+
 /** 저장된 이름으로 enum을 찾는다. 없거나 알 수 없으면 [default]. */
 inline fun <reified E : Enum<E>> enumOrDefault(stored: String?, default: E): E =
     enumValues<E>().firstOrNull { it.name == stored } ?: default

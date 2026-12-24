@@ -46,7 +46,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            com.shiftmaster.app.ui.theme.ShiftMasterTheme {
+            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            com.shiftmaster.app.ui.theme.ShiftMasterTheme(themeMode = themeMode) {
                 ShiftMasterRoot(viewModel)
             }
         }

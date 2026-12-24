@@ -12,14 +12,15 @@ import com.shiftmaster.app.ShiftMasterApplication
 import com.shiftmaster.app.alarm.AlarmEvent
 import com.shiftmaster.app.alarm.AlarmPlanner
 import com.shiftmaster.app.alarm.AlarmPolicy
+import com.shiftmaster.app.calendar.AppThemeMode
 import com.shiftmaster.app.calendar.CellBorderStyle
 import com.shiftmaster.app.calendar.DeviceCalendar
 import com.shiftmaster.app.calendar.EventTextScale
 import com.shiftmaster.app.calendar.LunarMode
 import com.shiftmaster.app.calendar.MonthCellStyle
-import com.shiftmaster.app.calendar.ShiftLabelMode
 import com.shiftmaster.app.calendar.RepeatRule
 import com.shiftmaster.app.calendar.SearchHit
+import com.shiftmaster.app.calendar.ShiftLabelMode
 import com.shiftmaster.app.calendar.SystemEvent
 import com.shiftmaster.app.calendar.SystemEventDraft
 import com.shiftmaster.app.calendar.copyEntry
@@ -116,6 +117,14 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     private val app = application as ShiftMasterApplication
     private val repository = app.repository
     private val coordinator = app.alarmCoordinator
+
+    private val _themeMode = MutableStateFlow(app.settings.themeMode)
+    val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
+
+    fun setThemeMode(mode: AppThemeMode) {
+        app.settings.themeMode = mode
+        _themeMode.value = mode
+    }
 
     private val _prefs = MutableStateFlow(
         app.settings.run {

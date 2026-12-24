@@ -2,6 +2,7 @@ package com.shiftmaster.app.data
 
 import android.content.Context
 import com.shiftmaster.app.alarm.AlarmPolicy
+import com.shiftmaster.app.calendar.AppThemeMode
 import com.shiftmaster.app.calendar.CellBorderStyle
 import com.shiftmaster.app.calendar.EventTextScale
 import com.shiftmaster.app.calendar.LunarMode
@@ -68,6 +69,12 @@ class AppSettings(context: Context) {
         }
 
     /** 월간 셀 스타일. 새 키가 없고 예전 `month_blocks`만 켜져 있으면 색 블록으로 읽는다. */
+    var themeMode: AppThemeMode
+        get() = enumOrDefault(prefs.getString("theme_mode", null), AppThemeMode.SYSTEM)
+        set(value) {
+            prefs.edit().putString("theme_mode", value.name).apply()
+        }
+
     var monthCellStyle: MonthCellStyle
         get() = resolveMonthCellStyle(prefs.getString("month_cell_style", null), monthColorBlocks)
         set(value) {

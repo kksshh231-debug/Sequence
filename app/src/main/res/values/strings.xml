@@ -292,4 +292,9 @@
     <string name="drawer_this_month_total">This month: %1$s</string>
     <string name="drawer_month_total">Month %1$d: %2$s</string>
     <string name="action_back">Back</string>
+    <string name="theme_mode">Theme</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark_gray">Dark gray</string>
+    <string name="theme_amoled">AMOLED black</string>
 </resources>

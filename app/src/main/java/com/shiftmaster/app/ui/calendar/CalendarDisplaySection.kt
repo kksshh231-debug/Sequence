@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -20,9 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shiftmaster.app.R
+import com.shiftmaster.app.calendar.AppThemeMode
 import com.shiftmaster.app.calendar.CellBorderStyle
 import com.shiftmaster.app.calendar.EventTextScale
 import com.shiftmaster.app.calendar.LunarMode
@@ -37,7 +41,20 @@ import com.shiftmaster.app.ui.components.SectionHeader
 fun CalendarDisplaySection(viewModel: ShiftMasterViewModel) {
     val prefs by viewModel.calendarPrefs.collectAsStateWithLifecycle()
 
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+
     SectionHeader(stringResource(R.string.calendar_display))
+    DropdownRow(
+        label = R.string.theme_mode,
+        options = listOf(
+            AppThemeMode.SYSTEM to R.string.theme_system,
+            AppThemeMode.LIGHT to R.string.theme_light,
+            AppThemeMode.DARK_GRAY to R.string.theme_dark_gray,
+            AppThemeMode.AMOLED to R.string.theme_amoled,
+        ),
+        selected = themeMode,
+        onSelect = viewModel::setThemeMode,
+    )
     DropdownRow(
         label = R.string.month_style,
         options = listOf(
@@ -120,6 +137,12 @@ private fun <T> DropdownRow(label: Int, options: List<Pair<T, Int>>, selected: T
                 options.forEach { (value, text) ->
                     DropdownMenuItem(
                         text = { Text(stringResource(text)) },
+                        trailingIcon = if (value == current.first) {
+                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.semantics { this.selected = value == current.first },
                         onClick = {
                             onSelect(value)
                             open = false

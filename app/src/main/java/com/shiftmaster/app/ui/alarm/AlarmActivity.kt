@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.shiftmaster.app.R
 import com.shiftmaster.app.alarm.AlarmPayload
 import com.shiftmaster.app.alarm.AlarmService
+import com.shiftmaster.app.data.AppSettings
 import com.shiftmaster.app.ui.theme.ShiftMasterTheme
 import com.shiftmaster.app.util.TimeUtils
 
@@ -63,7 +64,7 @@ class AlarmActivity : ComponentActivity() {
         payloadState = payload
 
         setContent {
-            ShiftMasterTheme {
+            ShiftMasterTheme(themeMode = AppSettings(this).themeMode) {
                 payloadState?.let { current ->
                     AlarmScreen(
                         payload = current,

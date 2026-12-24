@@ -1,11 +1,19 @@
 package com.shiftmaster.app.ui.theme
 
+import android.graphics.drawable.ColorDrawable
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import com.shiftmaster.app.calendar.AppThemeMode
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF4F46E5),
@@ -65,17 +73,49 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF262629),
 )
 
+/** 다크 그레이: [DarkColors]의 글자·강조색에 바탕만 회색 계열로 바꾼다. */
+private val DarkGrayColors = DarkColors.copy(
+    background = Color(0xFF121212),
+    surface = Color(0xFF1E1E22),
+    surfaceVariant = Color(0xFF26262B),
+    surfaceContainerLowest = Color(0xFF121212),
+    surfaceContainerLow = Color(0xFF1E1E22),
+    surfaceContainer = Color(0xFF1E1E22),
+    surfaceContainerHigh = Color(0xFF1E1E22),
+    surfaceContainerHighest = Color(0xFF2E2E34),
+    outlineVariant = Color(0xFF2E2E34),
+)
+
 /**
- * Tema de la aplicación. Se usa una paleta fija (sin color dinámico) para que los colores
- * elegidos por el usuario en sus turnos mantengan siempre el contraste previsto.
+ * 앱 테마. 근무 색의 대비를 유지하려고 동적 색상 없이 고정 팔레트를 쓴다.
+ * 시스템 바 아이콘과 창 배경도 고른 테마에 맞춘다.
  */
 @Composable
 fun ShiftMasterTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        content = content,
-    )
+    val mode = themeMode.resolve(isSystemInDarkTheme())
+    val colors = when (mode) {
+        AppThemeMode.LIGHT -> LightColors
+        AppThemeMode.DARK_GRAY -> DarkGrayColors
+        else -> DarkColors
+    }
+    val activity = LocalContext.current as? ComponentActivity
+    val light = mode == AppThemeMode.LIGHT
+    DisposableEffect(activity, mode) {
+        activity?.apply {
+            val transparent = android.graphics.Color.TRANSPARENT
+            // 밝은 아이콘을 못 바꾸는 구형 기기의 내비게이션 바에는 어두운 가림막을 쓴다.
+            val style = if (light) {
+                SystemBarStyle.light(transparent, 0x80000000.toInt())
+            } else {
+                SystemBarStyle.dark(transparent)
+            }
+            enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            window.setBackgroundDrawable(ColorDrawable(colors.background.toArgb()))
+        }
+        onDispose {}
+    }
+    MaterialTheme(colorScheme = colors, content = content)
 }

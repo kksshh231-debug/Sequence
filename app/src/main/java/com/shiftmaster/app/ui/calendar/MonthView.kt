@@ -329,7 +329,7 @@ private fun DayCell(
                     style = cellText(8, LUNAR_SP),
                     maxLines = 1,
                     modifier = Modifier.padding(top = DATE_GAP),
-                    color = if (blocks) contrast(colors.first()) else Color.Gray,
+                    color = if (blocks) contrast(colors.first()) else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (rendering.text && labels.isNotEmpty()) {
