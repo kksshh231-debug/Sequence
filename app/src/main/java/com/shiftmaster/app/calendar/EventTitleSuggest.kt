@@ -52,11 +52,11 @@ private fun matchRank(title: String, query: String): Int? {
     return 2.takeIf { wanted in initials }
 }
 
-/** 입력어가 비면 자주·최근 순. 있으면 정확히 같은 제목을 빼고 접두 > 포함 > 초성, 빈도, 최근 순. */
+/** 입력어가 비면 추천하지 않는다. 있으면 정확히 같은 제목을 빼고 접두 > 포함 > 초성, 빈도, 최근 순. */
 fun suggestTitles(entries: List<TitleEntry>, query: String, limit: Int = 5): List<TitleEntry> {
     val needle = query.trim().lowercase()
+    if (needle.isEmpty()) return emptyList()
     val order = compareByDescending<TitleEntry> { it.count }.thenByDescending { it.lastDate }
-    if (needle.isEmpty()) return entries.sortedWith(order).take(limit)
     return entries
         .filter { it.title.lowercase() != needle }
         .mapNotNull { entry -> matchRank(entry.title.lowercase(), needle)?.let { it to entry } }

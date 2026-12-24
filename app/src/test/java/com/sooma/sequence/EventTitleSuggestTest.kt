@@ -55,8 +55,15 @@ class EventTitleSuggestTest {
     }
 
     @Test
-    fun emptyQueryGivesTopFive() {
+    fun emptyQueryGivesNothing() {
+        val all = arrayOf(entry("병원", 3), entry("회식"))
+        assertEquals(emptyList<String>(), titles("", *all))
+        assertEquals(emptyList<String>(), titles("  ", *all))
+    }
+
+    @Test
+    fun atMostFive() {
         val entries = (1..8).map { entry("일정$it", it) }.toTypedArray()
-        assertEquals(listOf("일정8", "일정7", "일정6", "일정5", "일정4"), titles("  ", *entries))
+        assertEquals(listOf("일정8", "일정7", "일정6", "일정5", "일정4"), titles("일", *entries))
     }
 }
