@@ -62,6 +62,14 @@ class EventTitleSuggestTest {
     }
 
     @Test
+    fun singleDigitMatchesPrefixAndContains() {
+        val all = arrayOf(entry("2월 모임", 3), entry("S25", 2), entry("2026 신정"), entry("1차 회의"), entry("2"))
+        assertEquals(listOf("2월 모임", "2026 신정", "S25"), titles("2", *all))
+        assertEquals(listOf("1차 회의"), titles("1", *all))
+        assertEquals(emptyList<String>(), titles("   ", *all))
+    }
+
+    @Test
     fun atMostFive() {
         val entries = (1..8).map { entry("일정$it", it) }.toTypedArray()
         assertEquals(listOf("일정8", "일정7", "일정6", "일정5", "일정4"), titles("일", *entries))

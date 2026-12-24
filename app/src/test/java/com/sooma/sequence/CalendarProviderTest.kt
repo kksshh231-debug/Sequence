@@ -167,4 +167,27 @@ class CalendarProviderTest {
         assertFalse(repository.updateEvent(1, 1, draft))
         assertFalse(repository.deleteEvent(1))
     }
+
+    @Test
+    fun eventTitlesSkipDeletedCanceledOwnAndOtherCalendars() {
+        fun add(calendar: Int, title: String?, extra: String = "NULL, NULL, 0", start: Long = 0, allDay: Int = 1) {
+            provider.db.execSQL(
+                "INSERT INTO events (calendar_id, title, dtstart, allDay, eventStatus, customAppPackage, deleted) " +
+                    "VALUES ($calendar, ${title?.let { "'$it'" }}, $start, $allDay, $extra)",
+            )
+        }
+        add(1, "치과")
+        add(2, "저녁", start = 54_000_000, allDay = 0) // 1970-01-01 15:00Z = 서울 1월 2일 0시
+        add(1, "삭제", "NULL, NULL, 1")
+        add(1, "취소", "2, NULL, 0")
+        add(1, "복사", "NULL, 'com.sooma.sequence', 0")
+        add(3, "다른 캘린더")
+        add(1, null)
+
+        val found = repository.queryEventTitles(setOf(1L, 2L), ZoneId.of("Asia/Seoul"))
+        assertEquals(
+            listOf("저녁" to LocalDate.of(1970, 1, 2), "치과" to LocalDate.of(1970, 1, 1)),
+            found.sortedBy { it.first },
+        )
+    }
 }

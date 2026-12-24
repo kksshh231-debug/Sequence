@@ -11,8 +11,10 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import android.provider.CalendarContract.Reminders
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * CalendarContract 접근. 읽기는 원본을 건드리지 않는다. 쓰기는 사용자가 고른 일정 한 건
@@ -31,7 +33,29 @@ class SystemCalendarRepository(private val resolver: ContentResolver, private va
             isPrimary = c.getInt(5) == 1,
             accessLevel = c.getInt(6),
             visible = c.getInt(7) == 1,
+            ownerAccount = c.getString(8).orEmpty(),
         )
+    }
+
+    /**
+     * 제목 추천용. 펼친 회차([Instances]) 대신 원본 행을 읽어 전체 기간을 가볍게 훑는다.
+     * 날짜는 시작일(반복 일정은 첫 회차)이다. 조회에 실패하면 예외를 던진다.
+     */
+    fun queryEventTitles(calendarIds: Set<Long>, zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, LocalDate>> {
+        if (calendarIds.isEmpty()) return emptyList()
+        return rows(
+            Events.CONTENT_URI,
+            arrayOf(Events.TITLE, Events.DTSTART, Events.ALL_DAY),
+            "${Events.CALENDAR_ID} IN (${calendarIds.joinToString(",")}) AND ${Events.DELETED} = 0" +
+                " AND ${Events.TITLE} IS NOT NULL AND ${Events.DTSTART} IS NOT NULL" +
+                " AND (${Events.STATUS} IS NULL OR ${Events.STATUS} != ${Events.STATUS_CANCELED})" +
+                " AND (${Events.CUSTOM_APP_PACKAGE} IS NULL OR ${Events.CUSTOM_APP_PACKAGE} != ?)",
+            arrayOf(packageName),
+        ) { c ->
+            // 종일 일정은 UTC 자정으로 저장된다.
+            val dateZone = if (c.getInt(2) == 1) ZoneOffset.UTC else zone
+            c.getString(0) to Instant.ofEpochMilli(c.getLong(1)).atZone(dateZone).toLocalDate()
+        }
     }
 
     fun queryInstances(
@@ -276,6 +300,7 @@ class SystemCalendarRepository(private val resolver: ContentResolver, private va
         private val CALENDAR_COLUMNS = arrayOf(
             Calendars._ID, Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE, Calendars.CALENDAR_DISPLAY_NAME,
             Calendars.CALENDAR_COLOR, Calendars.IS_PRIMARY, Calendars.CALENDAR_ACCESS_LEVEL, Calendars.VISIBLE,
+            Calendars.OWNER_ACCOUNT,
         )
 
         internal val INSTANCE_COLUMNS = arrayOf(

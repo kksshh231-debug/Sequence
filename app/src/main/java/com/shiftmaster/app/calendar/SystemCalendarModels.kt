@@ -17,18 +17,30 @@ data class DeviceCalendar(
     val isPrimary: Boolean,
     val accessLevel: Int,
     val visible: Boolean,
+    val ownerAccount: String = "",
 ) {
     /** CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR 이상이면 일정을 쓸 수 있다. */
     val writable: Boolean get() = accessLevel >= 500
+
+    /** 읽기 전용 공휴일 캘린더. 사용자가 직접 쓰는 캘린더는 이름에 "휴일"이 있어도 아니다. */
+    val isHolidayCalendar: Boolean
+        get() = !writable && listOf(displayName, accountName, ownerAccount).any { name ->
+            HOLIDAY_MARKS.any { name.contains(it, ignoreCase = true) }
+        }
 
     /** 이 앱이 만든 로컬 교대근무 캘린더. */
     val isShiftCalendar: Boolean get() = accountType == "LOCAL" && accountName == SHIFT_CALENDAR_ACCOUNT
 
     companion object {
+        private val HOLIDAY_MARKS = listOf("#holiday@", "holiday", "공휴일", "휴일")
         const val SHIFT_CALENDAR_ACCOUNT = "시퀀스"
         const val SHIFT_CALENDAR_NAME = "시퀀스 교대근무"
     }
 }
+
+/** 제목 추천에 쓸 캘린더: 교대근무 복사본과 공휴일만 빼고 전부. */
+fun titleCalendarIds(calendars: List<DeviceCalendar>): Set<Long> =
+    calendars.filterNot { it.isShiftCalendar || it.isHolidayCalendar }.map { it.id }.toSet()
 
 /** 처음 연동할 때 고를 캘린더: 화면에 보이는 것 전부. 복사해 둔 교대근무는 중복이라 뺀다. */
 fun defaultSelection(calendars: List<DeviceCalendar>): Set<Long> =

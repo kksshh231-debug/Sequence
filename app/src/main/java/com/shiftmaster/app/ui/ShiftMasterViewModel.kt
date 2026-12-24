@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.shiftmaster.app.R
@@ -30,6 +31,7 @@ import com.shiftmaster.app.calendar.groupByDay
 import com.shiftmaster.app.calendar.planUpdate
 import com.shiftmaster.app.calendar.repeatOf
 import com.shiftmaster.app.calendar.searchEvents
+import com.shiftmaster.app.calendar.titleCalendarIds
 import com.shiftmaster.app.calendar.titleEntries
 import com.shiftmaster.app.calendar.toRRule
 import com.shiftmaster.app.data.AppliedPreset
@@ -337,25 +339,26 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _titleHistory = MutableStateFlow(emptyList<TitleEntry>())
 
-    /** 제목 추천 후보: 개인 일정과 쓰기 가능한 캘린더의 일정(공휴일·구독 제외). */
+    /** 제목 추천 후보: 개인 일정과 연동 캘린더의 일정(교대근무 복사본·공휴일 제외). */
     val titleHistory: StateFlow<List<TitleEntry>> = _titleHistory.asStateFlow()
 
     private fun loadTitleHistory() {
         viewModelScope.launch {
             val today = LocalDate.now()
-            val zone = ZoneId.systemDefault()
-            val link = _calendarLink.value
-            val writable = link.calendars.filter { it.writable && !it.isShiftCalendar }.map { it.id }.toSet()
             val personal = repository.allPersonalEvents().map { it.title to LocalDate.ofEpochDay(it.epochDay) }
-            // 반복 일정은 회차 수가 아니라 한 건으로 센다.
-            val external = readSystemEvents(today.minusYears(1), today.plusYears(2), link)
-                .filter { it.calendarId in writable }
-                .groupBy { it.eventId }
-                .values
-                .map { instances ->
-                    val dates = instances.map { it.dates(zone).start }
-                    instances.first().title to (dates.filter { it <= today }.maxOrNull() ?: dates.minOf { it })
+            val link = _calendarLink.value
+            // 드로어에서 숨긴 캘린더와 읽기 전용 캘린더의 제목도 추천한다.
+            val external = if (link.canRead && link.enabled) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val ids = titleCalendarIds(app.systemCalendar.queryCalendars())
+                        app.systemCalendar.queryEventTitles(ids)
+                    }.onFailure { Log.w("TitleHistory", "캘린더 제목 조회 실패", it) }
+                        .getOrDefault(emptyList())
                 }
+            } else {
+                emptyList()
+            }
             _titleHistory.value = titleEntries(personal + external, today)
         }
     }
