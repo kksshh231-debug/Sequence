@@ -297,4 +297,6 @@
     <string name="theme_light">밝은 배경</string>
     <string name="theme_dark_gray">다크 그레이</string>
     <string name="theme_amoled">AMOLED 블랙</string>
+    <string name="title_use_count">%1$d회</string>
+    <string name="title_use_date">%1$d/%2$d</string>
 </resources>

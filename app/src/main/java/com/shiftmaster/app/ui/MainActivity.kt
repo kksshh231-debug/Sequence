@@ -87,6 +87,7 @@ private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
     }
 
     val editor by viewModel.editor.collectAsStateWithLifecycle()
+    val titleHistory by viewModel.titleHistory.collectAsStateWithLifecycle()
     val link by viewModel.calendarLink.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
@@ -137,6 +138,7 @@ private fun ShiftMasterRoot(viewModel: ShiftMasterViewModel) {
         key(state.event, state.systemEventId) {
             EventEditor(
                 state = state,
+                titleHistory = titleHistory,
                 calendars = link.calendars.filter { it.writable && !it.isShiftCalendar },
                 canReadCalendars = link.canRead,
                 onCalendarsGranted = viewModel::refreshCalendars,

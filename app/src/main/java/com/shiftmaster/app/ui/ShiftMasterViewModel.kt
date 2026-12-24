@@ -23,12 +23,14 @@ import com.shiftmaster.app.calendar.SearchHit
 import com.shiftmaster.app.calendar.ShiftLabelMode
 import com.shiftmaster.app.calendar.SystemEvent
 import com.shiftmaster.app.calendar.SystemEventDraft
+import com.shiftmaster.app.calendar.TitleEntry
 import com.shiftmaster.app.calendar.copyEntry
 import com.shiftmaster.app.calendar.defaultSelection
 import com.shiftmaster.app.calendar.groupByDay
 import com.shiftmaster.app.calendar.planUpdate
 import com.shiftmaster.app.calendar.repeatOf
 import com.shiftmaster.app.calendar.searchEvents
+import com.shiftmaster.app.calendar.titleEntries
 import com.shiftmaster.app.calendar.toRRule
 import com.shiftmaster.app.data.AppliedPreset
 import com.shiftmaster.app.data.PersonalEvent
@@ -333,8 +335,34 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     private val _editor = MutableStateFlow<EditorState?>(null)
     val editor: StateFlow<EditorState?> = _editor.asStateFlow()
 
+    private val _titleHistory = MutableStateFlow(emptyList<TitleEntry>())
+
+    /** 제목 추천 후보: 개인 일정과 쓰기 가능한 캘린더의 일정(공휴일·구독 제외). */
+    val titleHistory: StateFlow<List<TitleEntry>> = _titleHistory.asStateFlow()
+
+    private fun loadTitleHistory() {
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            val zone = ZoneId.systemDefault()
+            val link = _calendarLink.value
+            val writable = link.calendars.filter { it.writable && !it.isShiftCalendar }.map { it.id }.toSet()
+            val personal = repository.allPersonalEvents().map { it.title to LocalDate.ofEpochDay(it.epochDay) }
+            // 반복 일정은 회차 수가 아니라 한 건으로 센다.
+            val external = readSystemEvents(today.minusYears(1), today.plusYears(2), link)
+                .filter { it.calendarId in writable }
+                .groupBy { it.eventId }
+                .values
+                .map { instances ->
+                    val dates = instances.map { it.dates(zone).start }
+                    instances.first().title to (dates.filter { it <= today }.maxOrNull() ?: dates.minOf { it })
+                }
+            _titleHistory.value = titleEntries(personal + external, today)
+        }
+    }
+
     /** 개인 일정(새 일정은 id 0)을 연다. 새 일정은 마지막에 쓴 캘린더를 고른 채 시작한다. */
     fun openEditor(event: PersonalEvent) {
+        loadTitleHistory()
         val remembered = app.settings.lastCalendarId.takeIf { id ->
             event.id == 0L && app.systemCalendar.writableCalendars(_calendarLink.value.calendars).any { it.id == id }
         }
@@ -343,6 +371,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
 
     /** 시스템 캘린더의 기존 일정을 연다. 반복 일정은 첫 회차의 날짜가 보인다. */
     fun openSystemEditor(eventId: Long) {
+        loadTitleHistory()
         viewModelScope.launch {
             val stored = withContext(Dispatchers.IO) { app.systemCalendar.loadEvent(eventId) }
             if (stored == null) {

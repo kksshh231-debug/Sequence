@@ -46,17 +46,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.shiftmaster.app.R
 import com.shiftmaster.app.calendar.DeviceCalendar
 import com.shiftmaster.app.calendar.RepeatRule
+import com.shiftmaster.app.calendar.TitleEntry
+import com.shiftmaster.app.calendar.suggestTitles
 import com.shiftmaster.app.data.PersonalEvent
 import com.shiftmaster.app.ui.EditorState
 import com.shiftmaster.app.ui.components.TimePickerDialog
@@ -101,6 +106,7 @@ private fun reminderLabel(minutes: Int?, allDay: Boolean, external: Boolean): St
 @Composable
 internal fun EventEditor(
     state: EditorState,
+    titleHistory: List<TitleEntry>,
     calendars: List<DeviceCalendar>,
     canReadCalendars: Boolean,
     onCalendarsGranted: () -> Unit,
@@ -114,7 +120,11 @@ internal fun EventEditor(
     val external = calendarId != null
     var confirmDelete by remember { mutableStateOf(false) }
     val withWrite = rememberCalendarWriteGate()
-    var title by remember { mutableStateOf(event.title) }
+    var titleField by remember { mutableStateOf(TextFieldValue(event.title, TextRange(event.title.length))) }
+    val title = titleField.text
+    var titleFocused by remember { mutableStateOf(false) }
+    var suggestionPicked by remember { mutableStateOf(false) }
+    val suggestions = remember(titleHistory, title) { suggestTitles(titleHistory, title) }
     var allDay by remember { mutableStateOf(event.startMinuteOfDay == null) }
     var startDate by remember { mutableStateOf(LocalDate.ofEpochDay(event.epochDay)) }
     var endDate by remember { mutableStateOf(LocalDate.ofEpochDay(event.endEpochDay ?: event.epochDay)) }
@@ -146,7 +156,15 @@ internal fun EventEditor(
                     modifier = Modifier.padding(top = 16.dp),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PlainField(title, { title = it }, stringResource(R.string.event_title), Modifier.weight(1f), large = true)
+                    TitleField(
+                        value = titleField,
+                        onValueChange = {
+                            // 커서만 옮긴 경우에는 닫은 목록을 다시 열지 않는다.
+                            if (it.text != title) suggestionPicked = false
+                            titleField = it
+                        },
+                        modifier = Modifier.weight(1f).onFocusChanged { titleFocused = it.isFocused },
+                    )
                     // 외부 일정의 색은 캘린더 색을 따른다.
                     if (!external) {
                         Box(
@@ -157,6 +175,12 @@ internal fun EventEditor(
                                 .padding(10.dp)
                                 .background(Color(android.graphics.Color.parseColor(colorHex)), CircleShape),
                         )
+                    }
+                }
+                if (titleFocused && !suggestionPicked && suggestions.isNotEmpty()) {
+                    TitleSuggestions(suggestions) { picked ->
+                        titleField = TextFieldValue(picked, TextRange(picked.length))
+                        suggestionPicked = true
                     }
                 }
                 if (showColors && !external) {
@@ -416,7 +440,6 @@ private fun PlainField(
     onValueChange: (String) -> Unit,
     hint: String,
     modifier: Modifier,
-    large: Boolean = false,
     lines: Int = 1,
 ) {
     TextField(
@@ -425,7 +448,26 @@ private fun PlainField(
         placeholder = { Text(hint) },
         singleLine = lines == 1,
         maxLines = lines,
-        textStyle = if (large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = modifier,
+    )
+}
+
+/** 커서 위치를 다룰 수 있는 제목 입력칸. 추천을 고르면 커서를 끝에 둔다. */
+@Composable
+private fun TitleField(value: TextFieldValue, onValueChange: (TextFieldValue) -> Unit, modifier: Modifier) {
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(stringResource(R.string.event_title)) },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.headlineSmall,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent,
