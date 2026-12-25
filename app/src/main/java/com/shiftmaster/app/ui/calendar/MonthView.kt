@@ -395,14 +395,14 @@ internal fun MonthCellPreview(prefs: CalendarPrefs, modifier: Modifier = Modifie
     }
 }
 
-/** 여러 날 일정과 공휴일은 반투명 막대, 하루 일정은 왼쪽 색 세로줄과 제목. */
+/** 여러 날 일정·공휴일·종일 일정은 반투명 막대, 시간 지정 일정은 왼쪽 색 세로줄과 제목. */
 @Composable
 private fun EventBar(segment: WeekSegment, modifier: Modifier, textScale: Float = 1f) {
     val item = segment.item
     val color = Color(item.color)
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val holiday = item.kind == ItemKind.HOLIDAY
-    val filled = holiday || item.multiDay
+    val filled = holiday || item.multiDay || item.startMinute == null
     val left = if (segment.continuesBefore) 0.dp else 4.dp
     val right = if (segment.continuesAfter) 0.dp else 4.dp
     // 블록 방식의 진한 칸 위에서도 읽히도록 막대 밑에 바탕색을 깐다.
