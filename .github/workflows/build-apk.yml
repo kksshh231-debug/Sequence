@@ -63,7 +63,7 @@ jobs:
       - name: Unit tests and release build
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :app:testReleaseUnitTest :app:assembleRelease
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease
 
       - name: Collect APK and checksum
         run: |
