@@ -2,6 +2,7 @@ package com.shiftmaster.app.util
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -71,6 +72,14 @@ object TimeUtils {
     }
 
     fun formatDayMonth(date: LocalDate): String = format(date, "M월 d일", "MMM d")
+
+    /** `12월 25일 (금)` / `Fri, Dec 25` */
+    fun formatDayWithWeekday(date: LocalDate): String = format(date, "M월 d일 (E)", "EEE, MMM d")
+
+    /** `오후 3:00` / `3:00 PM` */
+    fun formatAmPmTime(minute: Int): String =
+        DateTimeFormatter.ofPattern(if (korean) "a h:mm" else "h:mm a", locale)
+            .format(LocalTime.of(minute / 60, minute % 60))
 
     fun formatFullDate(date: LocalDate): String = format(date, "M월 d일 EEEE", "EEEE, MMMM d")
 

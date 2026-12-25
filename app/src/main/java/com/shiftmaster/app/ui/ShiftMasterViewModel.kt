@@ -161,7 +161,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     private val _month = MutableStateFlow(YearMonth.from(LocalDate.now()))
     val currentMonth: StateFlow<YearMonth> = _month.asStateFlow()
 
-    private val _viewMode = MutableStateFlow(CalendarViewMode.WEEK)
+    private val _viewMode = MutableStateFlow(app.settings.viewMode)
     val viewMode: StateFlow<CalendarViewMode> = _viewMode.asStateFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -328,7 +328,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     fun goToDate(date: LocalDate) {
         _weekStart.value = weekStartOf(date)
         _month.value = YearMonth.from(date)
-        if (_viewMode.value == CalendarViewMode.YEAR) _viewMode.value = CalendarViewMode.MONTH
+        if (_viewMode.value == CalendarViewMode.YEAR) setViewMode(CalendarViewMode.MONTH)
     }
 
     // ------------------------------------------------------------- 일정 편집
@@ -557,6 +557,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     // ------------------------------------------------------------ Navegación
 
     fun setViewMode(mode: CalendarViewMode) {
+        app.settings.viewMode = mode
         _viewMode.value = mode
     }
 
@@ -579,7 +580,7 @@ class ShiftMasterViewModel(application: Application) : AndroidViewModel(applicat
     fun openMonth(month: YearMonth) {
         _month.value = month
         _weekStart.value = weekStartOf(month.atDay(1))
-        _viewMode.value = CalendarViewMode.MONTH
+        setViewMode(CalendarViewMode.MONTH)
     }
 
     fun goToToday() {

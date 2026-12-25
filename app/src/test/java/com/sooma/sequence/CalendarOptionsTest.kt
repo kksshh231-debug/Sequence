@@ -18,6 +18,10 @@ import com.shiftmaster.app.calendar.resolveMonthCellStyle
 import com.shiftmaster.app.calendar.shiftRendering
 import com.shiftmaster.app.calendar.shortShiftLabel
 import com.shiftmaster.app.data.AppSettings
+import com.shiftmaster.app.ui.CalendarViewMode
+import com.shiftmaster.app.util.TimeUtils
+import java.time.LocalDate
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,6 +31,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 class CalendarOptionsTest {
+    @Test fun editor_date_and_time_labels() {
+        val saved = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.KOREA)
+            assertEquals("12월 25일 (금)", TimeUtils.formatDayWithWeekday(LocalDate.of(2026, 12, 25)))
+            assertEquals("오전 12:00", TimeUtils.formatAmPmTime(0))
+            assertEquals("오후 3:00", TimeUtils.formatAmPmTime(15 * 60))
+        } finally {
+            Locale.setDefault(saved)
+        }
+    }
+
     @Test fun month_style_defaults_and_legacy_blocks() {
         assertEquals(MonthCellStyle.CALM_PILL, resolveMonthCellStyle(null, false))
         assertEquals(MonthCellStyle.COLOR_BLOCK, resolveMonthCellStyle(null, true))
@@ -144,5 +160,19 @@ class CalendarSettingsMigrationTest {
         assertFalse(again.weekendHighlight)
         assertTrue(prefs.getBoolean("lunar_sparse", false))
         assertFalse(prefs.getBoolean("month_blocks", true))
+    }
+
+    @Test fun view_mode_defaults_to_month_and_round_trips() {
+        raw()
+        assertEquals(CalendarViewMode.MONTH, AppSettings(context()).viewMode)
+        CalendarViewMode.entries.forEach { mode ->
+            AppSettings(context()).viewMode = mode
+            assertEquals(mode, AppSettings(context()).viewMode)
+        }
+    }
+
+    @Test fun unknown_view_mode_falls_back_to_month() {
+        raw().edit().putString("view_mode", "DAY").commit()
+        assertEquals(CalendarViewMode.MONTH, AppSettings(context()).viewMode)
     }
 }

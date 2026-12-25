@@ -299,4 +299,8 @@
     <string name="theme_amoled">AMOLED black</string>
     <string name="title_use_count">%1$d×</string>
     <string name="title_use_date">%1$d/%2$d</string>
+    <string name="editor_title_hint">Title</string>
+    <string name="editor_all_day">All day</string>
+    <string name="editor_no_reminder">No reminder</string>
+    <string name="editor_no_repeat">Does not repeat</string>
 </resources>

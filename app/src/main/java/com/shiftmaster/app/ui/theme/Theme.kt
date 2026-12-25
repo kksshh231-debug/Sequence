@@ -31,6 +31,8 @@ private val LightColors = lightColorScheme(
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
     background = Color(0xFFF7F8FC),
+    // 편집 화면의 흰 카드가 구분되도록 바탕은 옅은 회색.
+    surfaceContainerLowest = Color(0xFFF2F3F7),
     surfaceContainerLow = Color(0xFFFFFFFF),
     surfaceContainerHigh = Color(0xFFF1F2F8),
     onBackground = Color(0xFF1B1B23),

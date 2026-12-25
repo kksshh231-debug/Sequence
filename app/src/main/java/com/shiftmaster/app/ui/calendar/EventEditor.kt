@@ -5,32 +5,52 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -38,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,13 +67,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -144,37 +170,85 @@ internal fun EventEditor(
     val timeOrderWrong = !allDay && startDate == endDate && end < start
     val colorLabel = stringResource(R.string.event_color)
 
+    fun save() {
+        val form = event.copy(
+            title = title,
+            epochDay = startDate.toEpochDay(),
+            endEpochDay = endDate.toEpochDay().takeIf { endDate > startDate },
+            startMinuteOfDay = start.takeIf { !allDay },
+            endMinuteOfDay = end.takeIf { !allDay },
+            location = location,
+            memo = memo,
+            reminderMinutes = reminder,
+            repeatRule = rule?.name,
+            colorHex = colorHex,
+        )
+        val target = calendarId
+        if (target == null) onSave(form, null) else withWrite { onSave(form, target) }
+    }
+
+    // 키보드가 열려 있으면 입력 중인 줄이 알약 버튼에 가리지 않게 스크롤 영역을 줄인다.
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
     // 별도 창을 쓰지 않고 Activity 안에 덮어 그린다. Activity의 인셋은 내비게이션 바·키보드를 정확히 알려 준다.
     BackHandler(onBack = onDismiss)
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().zIndex(10f)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                Text(
-                    stringResource(if (existing) R.string.event_edit else R.string.event_new),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TitleField(
-                        value = titleField,
-                        onValueChange = {
-                            // 커서만 옮긴 경우에는 닫은 목록을 다시 열지 않는다.
-                            if (it.text != title) suggestionPicked = false
-                            titleField = it
-                        },
-                        modifier = Modifier.weight(1f).onFocusChanged { titleFocused = it.isFocused },
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxSize().zIndex(10f),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(bottom = if (keyboardOpen) 76.dp else 0.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 104.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp).heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(if (existing) R.string.event_edit else R.string.event_new),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
                     )
-                    // 외부 일정의 색은 캘린더 색을 따른다.
-                    if (!external) {
-                        Box(
-                            Modifier
-                                .size(48.dp)
-                                .semantics { contentDescription = colorLabel }
-                                .clickable { showColors = !showColors }
-                                .padding(10.dp)
-                                .background(Color(android.graphics.Color.parseColor(colorHex)), CircleShape),
+                    if (existing) {
+                        IconButton(onClick = { if (external) confirmDelete = true else onDelete() }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.action_delete))
+                        }
+                    }
+                }
+
+                FormCard {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TitleField(
+                            value = titleField,
+                            onValueChange = {
+                                // 커서만 옮긴 경우에는 닫은 목록을 다시 열지 않는다.
+                                if (it.text != title) suggestionPicked = false
+                                titleField = it
+                            },
+                            modifier = Modifier.weight(1f).onFocusChanged { titleFocused = it.isFocused },
                         )
+                        // 외부 일정의 색은 캘린더 색을 따른다.
+                        if (!external) {
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable { showColors = true }
+                                    .semantics { contentDescription = colorLabel }
+                                    .padding(12.dp)
+                                    .background(Color(android.graphics.Color.parseColor(colorHex)), CircleShape),
+                            )
+                        }
                     }
                 }
                 if (titleFocused && !suggestionPicked && suggestions.isNotEmpty()) {
@@ -183,138 +257,156 @@ internal fun EventEditor(
                         suggestionPicked = true
                     }
                 }
-                if (showColors && !external) {
-                    EventColorPicker(selected = colorHex, onSelect = { colorHex = it; showColors = false })
-                }
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        FieldRow(stringResource(R.string.syscal_all_day)) {
-                            Switch(
-                                checked = allDay,
-                                onCheckedChange = {
-                                    allDay = it
-                                    val dayBefore = if (external) 900 else 1440
-                                    if (it && reminder != null) reminder = if (reminder == 1440 || reminder == 900) dayBefore else 0
-                                    if (!it && reminder == 900) reminder = 1440
-                                },
-                            )
-                        }
-                        Divider()
-                        DateTimeRow(
+                Spacer(Modifier.height(12.dp))
+
+                FormCard {
+                    IconRow(Icons.Outlined.Schedule, null) {
+                        Text(
+                            stringResource(R.string.editor_all_day),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = allDay,
+                            onCheckedChange = {
+                                allDay = it
+                                val dayBefore = if (external) 900 else 1440
+                                if (it && reminder != null) reminder = if (reminder == 1440 || reminder == 900) dayBefore else 0
+                                if (!it && reminder == 900) reminder = 1440
+                            },
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DateTimeColumn(
                             stringResource(R.string.editor_start), startDate, start.takeIf { !allDay },
                             onDate = { picking = Picking.START_DATE }, onTime = { picking = Picking.START_TIME },
+                            modifier = Modifier.weight(1f),
                         )
-                        DateTimeRow(
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        DateTimeColumn(
                             stringResource(R.string.editor_end), endDate, end.takeIf { !allDay },
                             onDate = { picking = Picking.END_DATE }, onTime = { picking = Picking.END_TIME },
+                            modifier = Modifier.weight(1f),
                         )
-                        if (timeOrderWrong) {
-                            Text(
-                                stringResource(R.string.event_time_order),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        Divider()
-                        PlainField(location, { location = it }, stringResource(R.string.event_location), Modifier.fillMaxWidth())
-                        Divider()
-                        CalendarRow(
-                            calendarId = calendarId,
-                            calendars = calendars,
-                            // 저장한 일정은 다른 저장소로 옮기지 않는다.
-                            enabled = !existing,
-                            canRead = canReadCalendars,
-                            onCalendarsGranted = onCalendarsGranted,
-                            onSelect = {
-                                // 종일 알림의 "전날 오전 9시"는 저장소마다 분 값이 다르다.
-                                if (allDay && reminder == 1440 && it != null) reminder = 900
-                                if (allDay && reminder == 900 && it == null) reminder = 1440
-                                calendarId = it
-                            },
+                    }
+                    if (timeOrderWrong) {
+                        Text(
+                            stringResource(R.string.event_time_order),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
-                        Divider()
-                        ChoiceRow(
-                            label = stringResource(R.string.event_reminder),
-                            value = reminderLabel(reminder, allDay, external),
-                            options = when {
-                                !allDay -> listOf(null, 0, 10, 30, 60, 1440)
-                                external -> listOf(null, 0, 900)
-                                else -> listOf(null, 0, 1440)
-                            },
-                            optionLabel = { reminderLabel(it, allDay, external) },
-                            onSelect = {
-                                reminder = it
-                                if (it != null && Build.VERSION.SDK_INT >= 33 && !context.hasNotificationPermission()) {
-                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            },
-                        )
-                        Divider()
-                        ChoiceRow(
-                            label = stringResource(R.string.event_repeat),
-                            value = repeatLabel(rule),
-                            options = listOf<RepeatRule?>(null) + RepeatRule.entries,
-                            optionLabel = { repeatLabel(it) },
-                            onSelect = { rule = it },
-                        )
-                        Divider()
-                        PlainField(memo, { memo = it }, stringResource(R.string.event_memo), Modifier.fillMaxWidth(), lines = 4)
+                    }
+                    Divider()
+                    IconRow(Icons.Outlined.LocationOn, stringResource(R.string.event_location), verticalPadding = 0) {
+                        PlainField(location, { location = it }, stringResource(R.string.event_location), Modifier.weight(1f))
+                    }
+                    Divider()
+                    CalendarRow(
+                        calendarId = calendarId,
+                        localColor = Color(android.graphics.Color.parseColor(colorHex)),
+                        calendars = calendars,
+                        // 저장한 일정은 다른 저장소로 옮기지 않는다.
+                        enabled = !existing,
+                        canRead = canReadCalendars,
+                        onCalendarsGranted = onCalendarsGranted,
+                        onSelect = {
+                            // 종일 알림의 "전날 오전 9시"는 저장소마다 분 값이 다르다.
+                            if (allDay && reminder == 1440 && it != null) reminder = 900
+                            if (allDay && reminder == 900 && it == null) reminder = 1440
+                            calendarId = it
+                        },
+                    )
+                    Divider()
+                    ChoiceRow(
+                        icon = Icons.Outlined.NotificationsNone,
+                        label = stringResource(R.string.event_reminder),
+                        value = if (reminder == null) {
+                            stringResource(R.string.editor_no_reminder)
+                        } else {
+                            reminderLabel(reminder, allDay, external)
+                        },
+                        options = when {
+                            !allDay -> listOf(null, 0, 10, 30, 60, 1440)
+                            external -> listOf(null, 0, 900)
+                            else -> listOf(null, 0, 1440)
+                        },
+                        optionLabel = { reminderLabel(it, allDay, external) },
+                        onSelect = {
+                            reminder = it
+                            if (it != null && Build.VERSION.SDK_INT >= 33 && !context.hasNotificationPermission()) {
+                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    )
+                    Divider()
+                    ChoiceRow(
+                        icon = Icons.Outlined.Repeat,
+                        label = stringResource(R.string.event_repeat),
+                        value = if (rule == null) stringResource(R.string.editor_no_repeat) else repeatLabel(rule),
+                        options = listOf<RepeatRule?>(null) + RepeatRule.entries,
+                        optionLabel = { repeatLabel(it) },
+                        onSelect = { rule = it },
+                    )
+                    Divider()
+                    IconRow(Icons.AutoMirrored.Outlined.Notes, stringResource(R.string.event_memo), verticalPadding = 0) {
+                        PlainField(memo, { memo = it }, stringResource(R.string.event_memo), Modifier.weight(1f), lines = 8)
                     }
                 }
                 state.error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
                 }
-                if (existing) {
-                    if (event.repeatRule != null) {
-                        Text(
-                            stringResource(R.string.event_series_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
-                    TextButton(onClick = { if (external) confirmDelete = true else onDelete() }) {
-                        Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
-                    }
+                if (existing && event.repeatRule != null) {
+                    Text(
+                        stringResource(R.string.event_series_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp, start = 8.dp),
+                    )
                 }
-                Spacer(Modifier.height(16.dp))
             }
+
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = CircleShape,
-                modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 8.dp, bottom = 16.dp),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(50),
+                shadowElevation = 8.dp,
+                // 어두운 테마에서는 그림자가 안 보여 테두리로 카드와 구분한다.
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(bottom = 16.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.height(52.dp).widthIn(min = 120.dp)) {
                         Text(stringResource(R.string.action_cancel))
                     }
+                    VerticalDivider(Modifier.height(20.dp), color = MaterialTheme.colorScheme.outline)
                     TextButton(
                         enabled = title.isNotBlank() && !timeOrderWrong && !state.busy,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            val form = event.copy(
-                                    title = title,
-                                    epochDay = startDate.toEpochDay(),
-                                    endEpochDay = endDate.toEpochDay().takeIf { endDate > startDate },
-                                    startMinuteOfDay = start.takeIf { !allDay },
-                                    endMinuteOfDay = end.takeIf { !allDay },
-                                    location = location,
-                                    memo = memo,
-                                    reminderMinutes = reminder,
-                                    repeatRule = rule?.name,
-                                    colorHex = colorHex,
-                            )
-                            val target = calendarId
-                            if (target == null) onSave(form, null) else withWrite { onSave(form, target) }
-                        },
-                    ) { Text(stringResource(R.string.action_save)) }
+                        onClick = { save() },
+                        modifier = Modifier.height(52.dp).widthIn(min = 120.dp),
+                    ) { Text(stringResource(R.string.action_save), fontWeight = FontWeight.Bold) }
                 }
             }
         }
+    }
+
+    if (showColors && !external) {
+        AlertDialog(
+            onDismissRequest = { showColors = false },
+            confirmButton = {
+                TextButton(onClick = { showColors = false }) { Text(stringResource(R.string.action_close)) }
+            },
+            text = { Column { EventColorPicker(selected = colorHex, onSelect = { colorHex = it; showColors = false }) } },
+        )
     }
 
     if (confirmDelete) {
@@ -381,34 +473,79 @@ internal fun EventEditor(
 }
 
 @Composable
-private fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+private fun Divider() = HorizontalDivider(
+    modifier = Modifier.padding(horizontal = 20.dp),
+    color = MaterialTheme.colorScheme.outlineVariant,
+)
 
 @Composable
-private fun FieldRow(label: String, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun FormCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Column(content = content) }
+}
+
+/** 왼쪽에 아이콘을 둔 상세 항목 한 줄. */
+@Composable
+private fun IconRow(
+    icon: ImageVector,
+    label: String?,
+    onClick: (() -> Unit)? = null,
+    verticalPadding: Int = 8,
+    content: @Composable RowScope.() -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 20.dp, vertical = verticalPadding.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 12.dp))
+        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(16.dp))
         content()
     }
 }
 
 @Composable
-private fun DateTimeRow(label: String, date: LocalDate, minute: Int?, onDate: () -> Unit, onTime: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        TextButton(onClick = onDate) { Text("${date.year}. ${TimeUtils.formatDayMonth(date)}") }
-        if (minute != null) TextButton(onClick = onTime) { Text(TimeUtils.formatMinuteOfDay(minute)) }
+private fun DateTimeColumn(
+    label: String,
+    date: LocalDate,
+    minute: Int?,
+    onDate: () -> Unit,
+    onTime: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            TimeUtils.formatDayWithWeekday(date),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = label, onClick = onDate)
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+        )
+        if (minute != null) {
+            Text(
+                TimeUtils.formatAmPmTime(minute),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = label, onClick = onTime)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 
 @Composable
 private fun <T> ChoiceRow(
+    icon: ImageVector,
     label: String,
     value: String,
     options: List<T>,
@@ -416,9 +553,9 @@ private fun <T> ChoiceRow(
     onSelect: (T) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    FieldRow(label, onClick = { open = true }) {
+    IconRow(icon, label, onClick = { open = true }) {
         Box {
-            Text(value, color = MaterialTheme.colorScheme.primary)
+            Text(value, style = MaterialTheme.typography.bodyLarge)
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { option ->
                     DropdownMenuItem(
@@ -434,6 +571,7 @@ private fun <T> ChoiceRow(
     }
 }
 
+/** 테두리 없는 입력칸. 줄의 위아래 여백까지 눌러도 입력이 시작된다. */
 @Composable
 private fun PlainField(
     value: String,
@@ -442,20 +580,26 @@ private fun PlainField(
     modifier: Modifier,
     lines: Int = 1,
 ) {
-    TextField(
+    BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        placeholder = { Text(hint) },
         singleLine = lines == 1,
         maxLines = lines,
-        textStyle = MaterialTheme.typography.bodyLarge,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-        ),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         modifier = modifier,
+        decorationBox = { field ->
+            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                if (value.isEmpty()) {
+                    Text(
+                        hint,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    )
+                }
+                field()
+            }
+        },
     )
 }
 
@@ -465,7 +609,7 @@ private fun TitleField(value: TextFieldValue, onValueChange: (TextFieldValue) ->
     TextField(
         value = value,
         onValueChange = onValueChange,
-        placeholder = { Text(stringResource(R.string.event_title)) },
+        placeholder = { Text(stringResource(R.string.editor_title_hint)) },
         singleLine = true,
         textStyle = MaterialTheme.typography.headlineSmall,
         colors = TextFieldDefaults.colors(
@@ -482,6 +626,7 @@ private fun TitleField(value: TextFieldValue, onValueChange: (TextFieldValue) ->
 @Composable
 private fun CalendarRow(
     calendarId: Long?,
+    localColor: Color,
     calendars: List<DeviceCalendar>,
     enabled: Boolean,
     canRead: Boolean,
@@ -494,19 +639,20 @@ private fun CalendarRow(
     }
     val local = stringResource(R.string.event_calendar_local)
     val current = calendars.firstOrNull { it.id == calendarId }
-    FieldRow(stringResource(R.string.event_calendar), onClick = if (enabled) ({ open = true }) else null) {
+    IconRow(Icons.Outlined.Event, stringResource(R.string.event_calendar), onClick = if (enabled) ({ open = true }) else null) {
         Box {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                current?.let {
-                    Box(Modifier.size(10.dp).background(Color(it.color), CircleShape))
-                    Spacer(Modifier.width(6.dp))
-                }
                 Text(
                     text = if (calendarId == null) local else current?.displayName.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                val dot = if (calendarId == null) localColor else current?.let { Color(it.color) }
+                if (dot != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.size(10.dp).background(dot, CircleShape))
+                }
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 DropdownMenuItem(

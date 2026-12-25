@@ -11,6 +11,7 @@ import com.shiftmaster.app.calendar.ShiftLabelMode
 import com.shiftmaster.app.calendar.enumOrDefault
 import com.shiftmaster.app.calendar.resolveLunarMode
 import com.shiftmaster.app.calendar.resolveMonthCellStyle
+import com.shiftmaster.app.ui.CalendarViewMode
 import java.time.LocalDate
 
 /** 마지막으로 적용한 프리셋. 색칠을 되돌릴 때 원래 근무를 복원하는 데 쓴다. */
@@ -59,6 +60,13 @@ class AppSettings(context: Context) {
             val editor = prefs.edit()
             if (value == null) editor.remove("preset_synced_at") else editor.putLong("preset_synced_at", value)
             editor.apply()
+        }
+
+    /** 마지막으로 본 달력 보기(년·월·주). 값이 없거나 알 수 없으면 월. */
+    var viewMode: CalendarViewMode
+        get() = enumOrDefault(prefs.getString("view_mode", null), CalendarViewMode.MONTH)
+        set(value) {
+            prefs.edit().putString("view_mode", value.name).apply()
         }
 
     /** 월간 칸을 근무 색으로 꽉 채우는 예전 방식. */
