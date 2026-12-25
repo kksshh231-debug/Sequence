@@ -2,5 +2,5 @@
 <resources>
     <color name="sm_window_background">#FFF7F8FC</color>
     <color name="sm_alarm_background">#FF101322</color>
-    <color name="ic_launcher_background">#FF0F1622</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

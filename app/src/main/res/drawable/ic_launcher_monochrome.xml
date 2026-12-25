@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 테마 아이콘(Android 13+)용 단색 실루엣. 컬러 아이콘과 같은 배치. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M36,30H72a6,6 0 0 1 6,6V72a6,6 0 0 1 -6,6H36a6,6 0 0 1 -6,-6V36a6,6 0 0 1 6,-6z"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.5" />
+        android:fillColor="#000000"
+        android:pathData="M34,28 H45 A6,6 0 0 1 51,34 V45 A6,6 0 0 1 45,51 H34 A6,6 0 0 1 28,45 V34 A6,6 0 0 1 34,28 Z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M30,40.5V36a6,6 0 0 1 6,-6H72a6,6 0 0 1 6,6v4.5z" />
+        android:fillColor="#000000"
+        android:pathData="M63,28 H74 A6,6 0 0 1 80,34 V45 A6,6 0 0 1 74,51 H63 A6,6 0 0 1 57,45 V34 A6,6 0 0 1 63,28 Z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M38.4,46.1H69.6a3.3,3.3 0 0 1 0,6.6H38.4a3.3,3.3 0 0 1 0,-6.6zM38.4,56H69.6a3.3,3.3 0 0 1 0,6.6H38.4a3.3,3.3 0 0 1 0,-6.6zM38.4,65.8H69.6a3.3,3.3 0 0 1 0,6.6H38.4a3.3,3.3 0 0 1 0,-6.6z" />
+        android:fillColor="#000000"
+        android:pathData="M34,57 H45 A6,6 0 0 1 51,63 V74 A6,6 0 0 1 45,80 H34 A6,6 0 0 1 28,74 V63 A6,6 0 0 1 34,57 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M63,57 H74 A6,6 0 0 1 80,63 V74 A6,6 0 0 1 74,80 H63 A6,6 0 0 1 57,74 V63 A6,6 0 0 1 63,57 Z" />
 </vector>
